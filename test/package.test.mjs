@@ -108,7 +108,8 @@ test("the CI workflows: the suite on three systems and four Node versions, the r
   for (const s of managed) assert.equal((s.match(/test\/e2e-[a-z-]+\.test\.mjs/g) || []).length, 1, "alone in its step");
   // the install may fail (the checks then skip); the checks themselves may not hide a failure
   const install = steps.filter((s) => s.includes("npm install -g"));
-  assert.equal(install.length, 3);
+  assert.equal(install.length, 4, "Linux, Linux on ubuntu 26.04, Linux without bubblewrap, macOS");
+  for (const part of ["runs-on: ubuntu-26.04", "CSD_STAGE: before", "CSD_STAGE: after", "sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict"]) assert.ok(e2e.includes(part), part);
   for (const s of install) assert.match(s, /continue-on-error: true/);
   for (const s of steps.filter((x) => /node --test/.test(x))) assert.doesNotMatch(s, /continue-on-error/);
 });

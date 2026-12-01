@@ -23,8 +23,7 @@ on:
 jobs:
   linux:
     name: ubuntu with bubblewrap and socat
-    # 24.04, where the Linux findings were recorded: ubuntu-latest became Ubuntu 26.04 in November 2026, and there every
-    # sandboxed command fails before it starts (the README's "Ubuntu 26.04")
+    # 24.04, where the Linux findings were recorded. ubuntu-latest became Ubuntu 26.04 in November 2026: its own job is the next one
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -113,6 +112,82 @@ jobs:
             sleep 30
           done
           exit 1
+
+  linux-2604:
+    name: ubuntu 26.04 with bubblewrap and socat, before and after the AppArmor profile
+    # Ubuntu 26.04 ships its own AppArmor profile for bwrap (bwrap-userns-restrict), which takes the capabilities away from everything
+    # bubblewrap starts. Bubblewrap itself starts, but Claude Code's seccomp helper cannot create the user namespace it needs there,
+    # and every sandboxed command fails with "apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted...)"
+    # (issue #4). check must say so before the fix, and the sandbox must work after it: the profile of the Claude Code docs in place
+    # of Ubuntu's. The docs' profile written beside Ubuntu's, the sysctl alone, enableWeakerNestedSandbox and allowNestedUserNamespaces
+    # did not help (README: Ubuntu 26.04).
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install bubblewrap and socat
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
+      - name: What Ubuntu 26.04 has (the facts the check reads)
+        run: |
+          grep PRETTY_NAME /etc/os-release; uname -r; bwrap --version
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces || true
+          ls -l /etc/apparmor.d/bwrap* || true
+          sudo aa-status | grep -i bwrap || true
+      - name: Install the Claude Code CLI (the checks skip if this fails)
+        run: npm install -g @anthropic-ai/claude-code@${{ inputs.claude_version || 'latest' }}
+        continue-on-error: true
+      - run: claude --version
+        continue-on-error: true
+      - name: Before the fix, check says that no command can run, and the real Claude Code shows it
+        run: node --test test/e2e-ubuntu2604.test.mjs
+        env:
+          E2E_CLAUDE: claude
+          CSD_STAGE: before
+      - name: check on the machine as it comes
+        if: ${{ !cancelled() }}
+        run: node bin/claude-sandbox-doctor.mjs check || true
+      - name: The fix, as check gives it (the profile of the Claude Code docs in place of Ubuntu's)
+        run: |
+          sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+          sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOF'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOF
+          sudo apparmor_parser -r /etc/apparmor.d/bwrap
+          sudo aa-status | grep -i bwrap || true
+      - name: After the fix, check says the sandbox can start, and the real Claude Code agrees
+        run: node --test test/e2e-ubuntu2604.test.mjs
+        env:
+          E2E_CLAUDE: claude
+          CSD_STAGE: after
+      - name: The sandbox, the keys, the bwrap command line, the merged-usr question and the plugin against the real binary
+        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-bwrap.test.mjs test/e2e-plugin.test.mjs
+        env:
+          E2E_CLAUDE: claude
+      - name: The table of calls against the real binary (every sandboxed command runs)
+        if: ${{ !cancelled() }}
+        run: node --test test/e2e-table.test.mjs
+        env:
+          E2E_CLAUDE: claude
+      - name: The table of domain entries against the real binary
+        if: ${{ !cancelled() }}
+        run: node --test test/e2e-domains.test.mjs
+        env:
+          E2E_CLAUDE: claude
+      - name: check --live and check on this machine
+        if: ${{ !cancelled() }}
+        run: |
+          node bin/claude-sandbox-doctor.mjs check || true
+          node bin/claude-sandbox-doctor.mjs check --live || true
 
   linux-without:
     name: ubuntu without bubblewrap and socat

@@ -2,13 +2,13 @@
 
 [![test](https://github.com/nrzz/claude-sandbox-doctor/actions/workflows/test.yml/badge.svg)](https://github.com/nrzz/claude-sandbox-doctor/actions/workflows/test.yml) [![e2e](https://github.com/nrzz/claude-sandbox-doctor/actions/workflows/e2e.yml/badge.svg)](https://github.com/nrzz/claude-sandbox-doctor/actions/workflows/e2e.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![node >= 18](https://img.shields.io/badge/node-%3E%3D18-339933.svg) ![dependencies: none](https://img.shields.io/badge/dependencies-none-brightgreen.svg) [![part of the Claude Code toolkit](https://img.shields.io/badge/Claude%20Code-toolkit-d97757.svg)](https://github.com/nrzz/claude-code-toolkit)
 
-Claude Code's Bash sandbox is a steady source of issues. On 16 October 2026, anthropics/claude-code had 202 open issues with "sandbox" in the title and 276 under area:sandbox. The same shapes come back. On some Linux machines every Bash call fails with `bwrap: execvp /bin/bash: No such file or directory` ([#99680](https://github.com/anthropics/claude-code/issues/99680), reported on a merged-usr distribution). The seccomp helper fails with `write /proc/self/setgroups: Permission denied` ([#43454](https://github.com/anthropics/claude-code/issues/43454), 54 reactions). A command that should run outside the sandbox does not: a redirection on a single excluded command defeats `excludedCommands` ([#95532](https://github.com/anthropics/claude-code/issues/95532)), and the rule that every part of a compound command must match an entry also drops single commands that carry a flag before the subcommand, such as `git -C` ([#95455](https://github.com/anthropics/claude-code/issues/95455)). A request to let sandboxed commands connect to localhost has 80 reactions ([#28018](https://github.com/anthropics/claude-code/issues/28018)). From outside a session it is hard to tell whether a given command runs inside the sandbox, outside it or not at all, and why, and a setting that can never take effect gives no warning.
+Claude Code's Bash sandbox is a steady source of issues. On 16 October 2026, anthropics/claude-code had 202 open issues with "sandbox" in the title and 276 under area:sandbox. The same shapes come back. On some Linux machines every Bash call fails with `bwrap: execvp /bin/bash: No such file or directory` ([#99680](https://github.com/anthropics/claude-code/issues/99680), reported on a merged-usr distribution). The seccomp helper fails with `write /proc/self/setgroups: Permission denied` ([#43454](https://github.com/anthropics/claude-code/issues/43454), 54 reactions), and on Ubuntu 26.04 it does so for every command ([issue #4](https://github.com/nrzz/claude-sandbox-doctor/issues/4) here). A command that should run outside the sandbox does not: a redirection on a single excluded command defeats `excludedCommands` ([#95532](https://github.com/anthropics/claude-code/issues/95532)), and the rule that every part of a compound command must match an entry also drops single commands that carry a flag before the subcommand, such as `git -C` ([#95455](https://github.com/anthropics/claude-code/issues/95455)). A request to let sandboxed commands connect to localhost has 80 reactions ([#28018](https://github.com/anthropics/claude-code/issues/28018)). From outside a session it is hard to tell whether a given command runs inside the sandbox, outside it or not at all, and why, and a setting that can never take effect gives no warning.
 
 claude-sandbox-doctor checks whether the Bash sandbox can start on this machine (bubblewrap and socat on Linux and WSL2, Seatbelt on macOS, the merged-usr layout, user namespaces), and with `--live` runs the real Claude Code against a fake API on your machine, at zero tokens, to see a command inside the sandbox, a write outside the project blocked and a connection to a host that is not allowed refused. It shows the merged `sandbox` settings with the file and line of every value, says for any Bash command whether Claude Code runs it inside the sandbox, outside it or not at all, and which `excludedCommands` entry matched each part or why none did, and finds sandbox settings that can never take effect. It is a plain Node program that runs outside Claude, so it costs no tokens, and what it says about Claude Code is what the real binary did when the same cases were put to it in CI.
 
 ## What you get
 
-- `check`: whether the sandbox can start here, without running Claude Code. On Linux and WSL2 it finds `bwrap` and `socat`, reads the user-namespace limits (including Ubuntu's AppArmor restriction), starts a shell in a bubblewrap sandbox with the flags Claude Code uses, answers the merged-usr question of #99680 (does `/bin/bash` run inside the mounts?), tries the `/proc/self/setgroups` write of #43454 and notes a container. On macOS it runs `sandbox-exec` with a trial profile. On Windows and WSL1 it says there is no Bash sandbox and exits 0. With `--live` it also runs the real binary in a throwaway config with a fake API on 127.0.0.1 and `sandbox.enabled: true`, asks for a command, a write outside the project and a connection to a host that is not allowed, and says whether each was blocked by the sandbox, ran outside it or was refused.
+- `check`: whether the sandbox can start here, without running Claude Code. On Linux and WSL2 it finds `bwrap` and `socat`, reads the user-namespace limits (including Ubuntu's AppArmor restriction), starts a shell in a bubblewrap sandbox with the flags Claude Code uses, answers the merged-usr question of #99680 (does `/bin/bash` run inside the mounts?), tries what Claude Code's seccomp helper does inside the sandbox, a user namespace of its own (the step that fails in #43454, and on Ubuntu 26.04 for every command), and notes a container. On macOS it runs `sandbox-exec` with a trial profile. On Windows and WSL1 it says there is no Bash sandbox and exits 0. With `--live` it also runs the real binary in a throwaway config with a fake API on 127.0.0.1 and `sandbox.enabled: true`, asks for a command, a write outside the project and a connection to a host that is not allowed, and says whether each was blocked by the sandbox, ran outside it or was refused.
 - `show`: the merged `sandbox` settings of managed, local, project and user files, every value with the file and line it came from, which file wins, what it shadows, what Claude Code leaves out (a key the file may not set, the entries an admin-required sandbox ignores in a repository), and the permission settings that reach the sandbox.
 - `why "<command>"`: whether Claude Code runs the call inside the sandbox, outside it, or refuses the retry. For each part of the call it names the `excludedCommands` entry that matched, or why none could: a redirection, a command substitution, a `cd`, a part that is `sudo`, `eval`, `xargs` or a shell given `-c`, a flag such as `git -C`, a variable in front, a wrapper Claude Code does not read. It also says whether `autoAllowBashIfSandboxed` approves the call without a prompt. `--retry` asks the other question: what happens when the model sets `dangerouslyDisableSandbox` after a failure.
 - `lint` finds sandbox settings that can never take effect: an `excludedCommands` entry that can never take a call out of the sandbox, a domain with a scheme, a path or a bad port, `failIfUnavailable` on a machine that cannot start the sandbox, a settings file Claude Code drops whole, a key the wrong file sets (`bwrapPath`, `socatPath` and `enabledPlatforms` outside managed settings), keys that do something on another system only, `allowedDomains` while the permission mode is `bypassPermissions` (Claude Code then lets every host through), an `allowWrite` entry for a path the sandbox keeps write-protected, `autoAllowBashIfSandboxed` with no sandbox, and `enableWeakerNestedSandbox`. Each finding has the file and the line, what Claude Code does about it, and a fix. The rules table says which findings the real binary confirmed and which come from the documentation.
@@ -117,7 +117,7 @@ Whether the Bash sandbox can start on this machine. It does not run Claude Code 
 
 ```text
 $ claude-sandbox-doctor check
-claude-sandbox-doctor 1.2.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   ok    bubblewrap 0.9.0 at /usr/bin/bwrap
@@ -132,24 +132,91 @@ system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
           Claude Code mounts / as a whole, so the links survive; a sandbox that mounted only /usr
           would fail with "execvp /bin/bash: No such file or directory"
           (anthropics/claude-code#99680).
+  ok    a program inside the sandbox can create a user namespace of its own (the step Claude Code's
+        seccomp helper takes)
+          AppArmor label inside the sandbox: bwrap (unconfined); the trial is bwrap --new-session
+          --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user
+          --cap-drop ALL --proc /proc -- /bin/sh -c "printf 'apparmor: '; cat
+          /proc/self/attr/current 2>/dev/null || echo none; /usr/bin/unshare -Ur /bin/sh -c 'echo
+          sandbox-doctor-nested-ok'"
   info  unshare -U cannot write /proc/self/setgroups here: sh: 1: cannot create
         /proc/self/setgroups: Permission denied
           This is the command of anthropics/claude-code#43454 (54 reactions on 16 October 2026),
           where Claude Code's apply-seccomp helper fails with "write /proc/self/setgroups:
           Permission denied". Here bubblewrap starts anyway, so the command does not by itself stop
-          the sandbox: --live shows what Claude Code does.
+          the sandbox (it fails on Ubuntu 24.04 too, where every command runs): the nested-userns
+          line is the trial that tells, and --live shows what Claude Code does.
 
 The sandbox can start on this machine.
-Not tried: a real Claude Code run (check --live does that, at zero tokens), the proxy that checks the allowed domains, the seccomp helper.
+Not tried: a real Claude Code run (check --live does that, at zero tokens), the proxy that checks the allowed domains, the seccomp helper itself (only the user namespace it needs).
 ```
 
-The line with `#43454` is information, not a failure: the command that fails in that issue fails on this runner too, and Claude Code still runs commands inside the sandbox here (see `--live` below). The `merged-usr` line answers #99680. Exit code 1 when a dependency is missing, bubblewrap cannot start or (with `--live`) a probe was not blocked; 0 otherwise, also on Windows and WSL1, where there is no Bash sandbox to check.
+The line with `#43454` is information, not a failure: the command that fails in that issue (`unshare -U` and a shell that writes the file) fails on this runner too, and Claude Code still runs commands inside the sandbox here (see `--live` below). The `nested-userns` line is the trial that tells: it runs `unshare -Ur` inside the same bubblewrap command, which is what Claude Code's seccomp helper does there (it creates a user namespace of its own). On Ubuntu 26.04 as it comes that trial fails, and `check` says so (the machine of GitHub's `ubuntu-26.04` image, kernel 7.0.0-1020-azure, bubblewrap 0.11.1; the fix it names is the one that worked, see "What was verified"):
+
+```text
+$ claude-sandbox-doctor check
+claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+system    Linux, Ubuntu 26.04.1 LTS  (kernel 7.0.0-1020-azure)
+
+  ok    bubblewrap 0.11.1 at /usr/bin/bwrap
+  ok    socat version 1.8.1.1 at /usr/bin/socat
+  ok    bubblewrap starts a shell with a user, process and network namespace and the host mounted
+        read-only
+          kernel.unprivileged_userns_clone=1, user.max_user_namespaces=58121,
+          kernel.apparmor_restrict_unprivileged_userns=1; the trial is bwrap --new-session
+          --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user
+          --cap-drop ALL --proc /proc -- /bin/bash -c echo sandbox-doctor-ok
+  ok    /bin is a link to usr/bin (merged-usr), and /bin/bash runs inside the sandbox's mounts
+          Claude Code mounts / as a whole, so the links survive; a sandbox that mounted only /usr
+          would fail with "execvp /bin/bash: No such file or directory"
+          (anthropics/claude-code#99680).
+  FAIL  bubblewrap starts, but every command would fail in the sandbox: a user namespace cannot be
+        created inside it (unshare: write failed /proc/self/uid_map: Operation not permitted)
+          Ubuntu's own AppArmor profile for bwrap (bwrap-userns-restrict, from Ubuntu 26.04) takes
+          the capabilities away from every program that bubblewrap starts (they run as
+          bwrap//&unpriv_bwrap), so nothing inside the sandbox can create a user namespace of its
+          own, and Claude Code's seccomp helper needs one. Claude Code then ends every command with
+          "apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller
+          must provide CAP_SYS_ADMIN): Permission denied" (anthropics/claude-code#43454; Ubuntu
+          26.04 is issue #4 of this repository). AppArmor label inside the sandbox:
+          bwrap//&unpriv_bwrap (enforce). Seen: kernel.unprivileged_userns_clone=1,
+          user.max_user_namespaces=58121, kernel.apparmor_restrict_unprivileged_userns=1. The trial
+          is bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev
+          --unshare-pid --unshare-user --cap-drop ALL --proc /proc -- /bin/sh -c "printf 'apparmor:
+          '; cat /proc/self/attr/current 2>/dev/null || echo none; /usr/bin/unshare -Ur /bin/sh -c
+          'echo sandbox-doctor-nested-ok'"
+          fix: Put the profile of the Claude Code docs in place of Ubuntu's: `sudo ln -s
+          /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/`, `sudo apparmor_parser -R
+          /etc/apparmor.d/bwrap-userns-restrict`, write /etc/apparmor.d/bwrap as the docs show
+          (profile bwrap /usr/bin/bwrap flags=(unconfined) with `userns,`), then `sudo
+          apparmor_parser -r /etc/apparmor.d/bwrap`. Every command then ran on Ubuntu 26.04 with
+          Claude Code 2.1.333. Cost: AppArmor no longer takes the capabilities away from what runs
+          in the sandbox (as on Ubuntu 24.04 with that profile), and any program on the machine can
+          use bwrap to get a user namespace with capabilities. Or, until you reboot: `sudo sysctl -w
+          kernel.apparmor_restrict_unprivileged_userns=0` and `sudo apparmor_parser -R
+          /etc/apparmor.d/bwrap-userns-restrict` (it also worked; cost: the restriction is off for
+          every program on the machine; the sysctl alone did not help, nor did the docs' profile
+          written beside Ubuntu's, enableWeakerNestedSandbox, sandbox.allowNestedUserNamespaces or
+          an AppArmor local override of unpriv_bwrap).
+  info  unshare -U cannot write /proc/self/setgroups here: sh: 1: cannot create
+        /proc/self/setgroups: Permission denied
+          This is the command of anthropics/claude-code#43454 (54 reactions on 16 October 2026),
+          where Claude Code's apply-seccomp helper fails with "write /proc/self/setgroups:
+          Permission denied". Here bubblewrap starts anyway, so the command does not by itself stop
+          the sandbox (it fails on Ubuntu 24.04 too, where every command runs): the nested-userns
+          line is the trial that tells, and --live shows what Claude Code does.
+
+The sandbox starts, but no command can run in it: a user namespace cannot be created inside it, and
+Claude Code's seccomp helper needs one.
+```
+
+That is exit code 1, and with `--live` every probe ends with the helper's own message (`apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`) and is reported as an error of the sandbox, not as a blocked write. The `merged-usr` line answers #99680. Exit code 1 when a dependency is missing, bubblewrap cannot start or (with `--live`) a probe was not blocked; 0 otherwise, also on Windows and WSL1, where there is no Bash sandbox to check.
 
 `--live` runs the real Claude Code, at zero tokens, and asks it for three commands. The same machine:
 
 ```text
 $ claude-sandbox-doctor check --live
-claude-sandbox-doctor 1.2.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   ok    bubblewrap 0.9.0 at /usr/bin/bwrap
@@ -164,12 +231,20 @@ system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
           Claude Code mounts / as a whole, so the links survive; a sandbox that mounted only /usr
           would fail with "execvp /bin/bash: No such file or directory"
           (anthropics/claude-code#99680).
+  ok    a program inside the sandbox can create a user namespace of its own (the step Claude Code's
+        seccomp helper takes)
+          AppArmor label inside the sandbox: bwrap (unconfined); the trial is bwrap --new-session
+          --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user
+          --cap-drop ALL --proc /proc -- /bin/sh -c "printf 'apparmor: '; cat
+          /proc/self/attr/current 2>/dev/null || echo none; /usr/bin/unshare -Ur /bin/sh -c 'echo
+          sandbox-doctor-nested-ok'"
   info  unshare -U cannot write /proc/self/setgroups here: sh: 1: cannot create
         /proc/self/setgroups: Permission denied
           This is the command of anthropics/claude-code#43454 (54 reactions on 16 October 2026),
           where Claude Code's apply-seccomp helper fails with "write /proc/self/setgroups:
           Permission denied". Here bubblewrap starts anyway, so the command does not by itself stop
-          the sandbox: --live shows what Claude Code does.
+          the sandbox (it fails on Ubuntu 24.04 too, where every command runs): the nested-userns
+          line is the trial that tells, and --live shows what Claude Code does.
 
 The sandbox can start on this machine.
 
@@ -188,7 +263,7 @@ On macOS, in CI (the first part, `check` alone, is only the `sandbox-exec` line)
 
 ```text
 $ claude-sandbox-doctor check --live
-claude-sandbox-doctor 1.2.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
 system    macOS 26.6.2  (arm64)
 
   ok    Seatbelt works: sandbox-exec ran a command under a profile (/usr/bin/sandbox-exec)
@@ -210,7 +285,7 @@ On a Linux machine that has neither `bubblewrap` nor `socat` (the CI job that re
 
 ```text
 $ claude-sandbox-doctor check
-claude-sandbox-doctor 1.2.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   FAIL  bubblewrap (bwrap) is not installed
@@ -235,6 +310,7 @@ $ claude-sandbox-doctor check --markdown
 - OK socat version 1.8.0.0 at /usr/bin/socat
 - OK bubblewrap starts a shell with a user, process and network namespace and the host mounted read-only
 - OK /bin is a link to usr/bin (merged-usr), and /bin/bash runs inside the sandbox's mounts
+- OK a program inside the sandbox can create a user namespace of its own (the step Claude Code's seccomp helper takes)
 The sandbox can start on this machine.
 ```
 
@@ -244,7 +320,7 @@ The merged `sandbox` settings, with the file and line of every value. `~/shop` i
 
 ```text
 $ claude-sandbox-doctor show --project ~/shop
-claude-sandbox-doctor 1.2.0  the sandbox settings Claude Code merges
+claude-sandbox-doctor 1.3.0  the sandbox settings Claude Code merges
 project   /home/runner/shop
 config    /home/runner/.claude
 system    Linux, Ubuntu 24.04.5 LTS
@@ -299,7 +375,7 @@ Whether Claude Code runs a Bash call inside the sandbox or outside it, and which
 
 ```text
 $ claude-sandbox-doctor why "docker compose up -d" --project ~/shop
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/shop
 call      docker compose up -d
 
@@ -325,7 +401,7 @@ The entry `docker`, without a wildcard, matches only the bare command, so `docke
 
 ```text
 $ claude-sandbox-doctor why "docker ps" --project ~/shop
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/shop
 call      docker ps
 
@@ -354,7 +430,7 @@ A `cd` in the call keeps the whole call inside, even where the other part has an
 
 ```text
 $ claude-sandbox-doctor why "cd infra && terraform plan" --project ~/shop
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/shop
 call      cd infra && terraform plan
 
@@ -384,7 +460,7 @@ So does a redirection to a file (the entry `npm run build > build.log` can never
 
 ```text
 $ claude-sandbox-doctor why "npm run build > build.log" --project ~/shop
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/shop
 call      npm run build > build.log
 
@@ -415,7 +491,7 @@ Note: A PreToolUse hook, or a mod, can decide a call before any of this; hooks a
 
 ```text
 $ claude-sandbox-doctor why "npm test" --project ~/shop --retry
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/shop
 call      npm test   (as a retry with dangerouslyDisableSandbox: true)
 
@@ -441,7 +517,7 @@ In `~/locked`, which has `allowUnsandboxedCommands: false`, the retry is refused
 
 ```text
 $ claude-sandbox-doctor why "npm test" --project ~/locked --retry
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/locked
 call      npm test   (as a retry with dangerouslyDisableSandbox: true)
 
@@ -463,7 +539,7 @@ An excluded command in `~/locked` still leaves the sandbox, because `excludedCom
 
 ```text
 $ claude-sandbox-doctor why "gh pr list" --project ~/locked
-claude-sandbox-doctor 1.2.0  where a Bash call runs
+claude-sandbox-doctor 1.3.0  where a Bash call runs
 project   /home/runner/locked
 call      gh pr list
 
@@ -488,7 +564,7 @@ Sandbox settings that can never take effect, each with the file and line, what C
 
 ```text
 $ claude-sandbox-doctor lint --project ~/shop
-claude-sandbox-doctor 1.2.0  lint
+claude-sandbox-doctor 1.3.0  lint
 project   /home/runner/shop
 system    Linux, Ubuntu 24.04.5 LTS
 
@@ -664,9 +740,9 @@ Whether the call needs a prompt is a separate question, and `why` answers it too
 
 ### What `check` tries
 
-On Linux and WSL2 it starts `bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user --cap-drop ALL --proc /proc -- /bin/bash -c "echo sandbox-doctor-ok"`, the flags that Claude Code 2.1.301 gives bubblewrap for a command (a test records the command line of a real run and holds this list to it; with `enableWeakerNestedSandbox` the real command line binds the host's `/proc` instead of mounting a fresh one, and so does the trial). If that fails it explains the error: the AppArmor limit on user namespaces on Ubuntu 24.04 and what to write in `/etc/apparmor.d`, a kernel without user namespaces, a missing `/bin/bash` (the message of #99680), or the setgroups denial of #43454. It also runs `unshare -U sh -c 'echo deny > /proc/self/setgroups'`, the command that fails in #43454. On a machine where `bwrap` starts, that command can still fail: on ubuntu-latest in CI it does, with "Permission denied", and Claude Code runs fine there, so `check` reports it as information and not as a failure. On macOS it runs `sandbox-exec` with a trial profile. On Windows and WSL1 it prints that there is no Bash sandbox and exits 0.
+On Linux and WSL2 it starts `bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user --cap-drop ALL --proc /proc -- /bin/bash -c "echo sandbox-doctor-ok"`, the flags that Claude Code 2.1.301 gives bubblewrap for a command (a test records the command line of a real run and holds this list to it; with `enableWeakerNestedSandbox` the real command line binds the host's `/proc` instead of mounting a fresh one, and so does the trial). If that fails it explains the error: the AppArmor limit on user namespaces on Ubuntu 24.04 and what to write in `/etc/apparmor.d`, a kernel without user namespaces, a missing `/bin/bash` (the message of #99680), or the setgroups denial of #43454. When it starts, it runs the same bubblewrap command a second time with `unshare -Ur` inside, as a program in the sandbox: that is what Claude Code's seccomp helper does there, a user namespace of its own, and when it is refused every command fails with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. That is a failure of `check` (the `nested-userns` item, exit code 1, "The sandbox starts, but no command can run in it"), with the cause and the fixes that worked. It also reads the AppArmor label of a process inside the sandbox, which tells Ubuntu 26.04's own profile (`bwrap//&unpriv_bwrap`) from the profile of the Claude Code docs (`bwrap (unconfined)`). It still runs `unshare -U sh -c 'echo deny > /proc/self/setgroups'`, the command as the reporters of #43454 ran it, and reports it as information: it fails on every machine seen, with "Permission denied", including Ubuntu 24.04 where Claude Code runs every command (a shell that is started after `unshare -U` cannot write the file of its own process: the exec makes the process undumpable), so it says nothing about the sandbox. On macOS it runs `sandbox-exec` with a trial profile. On Windows and WSL1 it prints that there is no Bash sandbox and exits 0.
 
-`check` does not try the proxy that checks the allowed domains or the seccomp helper. `check --live` does, through Claude Code.
+`check` does not try the proxy that checks the allowed domains or the seccomp helper itself (only the user namespace the helper needs). `check --live` does, through Claude Code.
 
 ### What `check --live` does
 
@@ -725,14 +801,14 @@ It reads the settings files listed above and, for `check`, the system facts list
 
 Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0 and Claude Code 2.1.295 and 2.1.299 (every real-binary check that can run on Windows passed on both; the others need the sandbox, which Windows does not have). CI runs the unit tests on Linux, macOS and Windows with Node 20, 22 and 24 and on Linux with Node 18. It runs the real-binary checks on Linux (with bubblewrap and socat, and in a job that removes them) and on macOS, with Node 22, against the npm release of Claude Code (2.1.301 on 16 October 2026) and, started by hand with the workflow's version input, against 2.1.289, 2.1.292, 2.1.295, 2.1.299 and 2.1.302. On commit 9a5b80f all 10 jobs of the unit tests (run 38958398995) and all 3 jobs of the real-binary checks (run 38958399160) were green, and so were the 5 hand-started runs (38958408773, 38958416192, 38958423933, 38958432420 and 38958440346). The badges at the top show the latest runs. The CI image was ubuntu-latest (Ubuntu 24.04.5 LTS, kernel 6.17.0-1022-azure, bubblewrap 0.9.0, socat 1.8.0.0) and macos-latest (macOS 26.6.2, arm64).
 
-- **221 automated tests** (`npm test`, Node's own runner, no dependencies, about 4 seconds on the machine it was written on and 5 to 12 in CI). `node --test` also reports each of the 8 helper files under `test/` as a passing test, on every Node version CI runs (18 to 24); those are not counted here. Without a Claude Code binary 187 pass and 34 are skipped, on Windows, macOS and Linux alike: the skipped ones are the real-binary checks below, which run only when `E2E_CLAUDE` names a binary. The tests cover:
+- **231 automated tests** (`npm test`, Node's own runner, no dependencies, about 4 seconds on the machine it was written on and 5 to 12 in CI). `node --test` also reports each of the 8 helper files under `test/` as a passing test, on every Node version CI runs (18 to 24); those are not counted here. Without a Claude Code binary 193 pass and 38 are skipped, on Windows, macOS and Linux alike: the skipped ones are the real-binary checks below, which run only when `E2E_CLAUDE` names a binary. The tests cover:
   - the settings reader (strict JSON, a comment, a trailing comma, a value of the wrong type, the line of each key, the unknown keys), the merge (the four files, the list keys, a key a file may not set, the admin-required rule, managed drop-ins) and the permission settings that reach the sandbox;
   - the matcher: `excludedCommands` against 221 calls, and a reason for each of the shapes in the table under How it works; the approval, with deny, ask and allow rules; the retry, with the three places `allowUnsandboxedCommands` can be false;
   - `check` on five machines that are not the one running the test (a healthy Ubuntu, an Ubuntu where AppArmor stops bubblewrap, an Ubuntu without `bwrap` and `socat`, a Mac, Windows), the explanation of each bubblewrap error, and `--live` against a stand-in for `claude` in six situations (healthy, outside, unavailable, broken, refuses to start, silent);
   - `lint`: a table of settings, each with the findings it must give and none other, the domain spellings (a table of 21 entries or sets of entries), that every rule is in `RULES` and every rule in `RULES` was given by some row;
   - the command line (every usage error, every exit code, the text, markdown and JSON reports, the hiding of credentials);
   - the package files, the skill, the workflows, the sources (which may start a program, open a connection or write), the engine files' provenance, the README: its sections, commands and flags, usage block, numbers, tables of rules and reasons, JSON shapes, examples and toolkit list; no carriage return in a tracked file.
-- **34 checks against the real binary** (`test/e2e-*.test.mjs`, run when `E2E_CLAUDE` names a Claude Code binary). Each starts a fake Messages API on 127.0.0.1, so no model is reached and no token is spent. Each has its own throwaway `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` and a project folder that Claude Code already trusts. The stand-in programs of a call (`docker`, `git`, `mytool`, ...) record whether `SANDBOX_RUNTIME` was set when they ran, which Claude Code sets for a command it runs in the sandbox, and so tell inside from outside whatever the call looks like. On Windows 11 the 13 checks that do not need the sandbox (the plugin and the skill, `claude doctor`, and the paths without a sandbox) passed against 2.1.295 and against 2.1.299; the other 21 skip there. In CI they ran on six versions of Claude Code.
+- **38 checks against the real binary** (`test/e2e-*.test.mjs`, run when `E2E_CLAUDE` names a Claude Code binary). Each starts a fake Messages API on 127.0.0.1, so no model is reached and no token is spent. Each has its own throwaway `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` and a project folder that Claude Code already trusts. The stand-in programs of a call (`docker`, `git`, `mytool`, ...) record whether `SANDBOX_RUNTIME` was set when they ran, which Claude Code sets for a command it runs in the sandbox, and so tell inside from outside whatever the call looks like. On Windows 11 the 13 checks that do not need the sandbox (the plugin and the skill, `claude doctor`, and the paths without a sandbox) passed against 2.1.295 and against 2.1.299; the other 21 skip there. In CI they ran on six versions of Claude Code.
 
   On every one of these versions, on Linux and on macOS, the four tables below agreed with the binary: 221 of 221 calls, 27 of 27 approval rows, 42 of 42 domain requests and 16 of 16 rows with managed settings. The other checks, run for each version (the 5 that macOS skips need bubblewrap):
 
@@ -765,7 +841,27 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
   - **2.1.323 reworded the second line of the refusal to start** with `failIfUnavailable`: "Refusing to start without a working sandbox (see sandbox.failIfUnavailable)." in place of a line that said "sandbox.failIfUnavailable is set". The first line, the one `lint` quotes, did not change.
   - **2.1.317 stopped running a command with backticks under a bash older than 4.** On macOS, whose `/bin/bash` is 3.2.57, the table's row ``docker run `echo x` `` ended with exit code 126 and "Claude Code did not run this command: this shell (bash 3.2.57) is too old to run it reliably" before the sandbox decided anything; the message names `CLAUDE_CODE_SHELL` (zsh or a newer bash) as the way round. The table check tells that row apart from a call that left no mark; `why` does not predict it.
   - **After 1.2.0, on 2.1.328** (run 44498687553 of 19 November, Linux on `ubuntu-24.04`): on Linux with bubblewrap and socat every check passed, with 221 of 221 calls, 29 of 29 approval rows, 42 of 42 domain requests and 16 of 16 rows with managed settings; without them, 3 of 3; on macOS every check that runs there passed, with 220 of 221 calls (the backtick row above) and the same approval, domain and managed figures.
-- **Ubuntu 26.04.** GitHub's `ubuntu-latest` became Ubuntu 26.04 in November 2026 (image 20261111). There, with bubblewrap, socat and the documentation's AppArmor profile, every sandboxed command failed before it started, on every version tried (2.1.317 to 2.1.328): `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`, while `check` said the sandbox could start. That is not a change of Claude Code, so the tool does not guess at it: the Linux jobs run on `ubuntu-24.04`, where the findings above were recorded, and [issue #4](https://github.com/nrzz/claude-sandbox-doctor/issues/4) holds what was seen and what would settle it.
+- **Ubuntu 26.04.** GitHub's `ubuntu-latest` became Ubuntu 26.04 in November 2026 (image 20261111; the `ubuntu-26.04` image is Ubuntu 26.04.1 LTS, kernel 7.0.0-1020-azure, bubblewrap 0.11.1, AppArmor 5.0.2). There every sandboxed command failed before it started, on every Claude Code version tried (2.1.317 to 2.1.333): `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. That is not a change of Claude Code. Runs of 1 December 2026 found the cause:
+  - **The cause.** Ubuntu 26.04 ships its own AppArmor profile for `/usr/bin/bwrap`, `/etc/apparmor.d/bwrap-userns-restrict` (a profile `bwrap` with a child `unpriv_bwrap` that has `audit deny capability`), so that `kernel.apparmor_restrict_unprivileged_userns=1` can stay on: bubblewrap may create its user namespace, and everything it starts runs without capabilities. Inside the sandbox `/proc/self/attr/current` reads `bwrap//&unpriv_bwrap (enforce)`, and the kernel log has `apparmor="DENIED" operation="capable" profile="unpriv_bwrap" capname="sys_admin"`. So bubblewrap starts (the old `check` said yes), but a program inside it cannot create a user namespace of its own, which is what Claude Code's seccomp helper does first: `unshare -Ur` in the bubblewrap command fails with `unshare: write failed /proc/self/uid_map: Operation not permitted`. The workflow's profile of the Claude Code docs, written to `/etc/apparmor.d/bwrap` as on 24.04, did nothing here: Ubuntu's profile of the same name stays loaded.
+  - **The old trial said nothing.** `unshare -U sh -c 'echo deny > /proc/self/setgroups'` fails with "Permission denied" on every runner seen, `ubuntu-24.04` with Claude Code running every command included (the exec of the shell after `unshare -U` makes the process undumpable, so the shell cannot write the file of its own process). Since 1.3.0 it is still printed, as information, and the `nested-userns` item does the trial that tells: the same bubblewrap command with `unshare -Ur` inside.
+  - **Each setup tried, Claude Code 2.1.333**, the trial and then the table of calls of the e2e job (run 46664999121 for the first five, 46665679262 for the next three, 46666192999 for the local overrides):
+
+    | Setup | `nested-userns` trial | Real Claude Code |
+    | --- | --- | --- |
+    | Ubuntu 26.04 as it comes (Ubuntu's profile, restriction on) | fails (`uid_map: Operation not permitted`) | no call runs: every call ends with the `apply-seccomp` error; 17 of 29 approval rows |
+    | the docs' profile written beside Ubuntu's (what CI did) | fails | the same |
+    | `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` alone | fails (Ubuntu's profile still applies) | the same |
+    | `sandbox.enableWeakerNestedSandbox: true` | fails | the same |
+    | `sandbox.allowNestedUserNamespaces: true` (documented from 2.1.305) | fails | the same |
+    | a local override of `unpriv_bwrap` allowing capabilities (three forms, with `priority=1`) | fails | the sandbox checks fail as before |
+    | Ubuntu's profile removed with `apparmor_parser -R`, restriction on | bubblewrap itself fails (`check` names AppArmor) | no call runs |
+    | Ubuntu's profile disabled (link in `/etc/apparmor.d/disable/`, `apparmor_parser -R`), the docs' profile loaded | passes (label `bwrap (unconfined)`) | 221 of 221 calls, 29 of 29 approval rows, 10 of 10 checks |
+    | the same, and the sysctl set to 0 | passes | 221 of 221, 29 of 29, 10 of 10 |
+    | Ubuntu's profile removed, and the sysctl set to 0 | passes (label `unconfined`) | 221 of 221, 29 of 29, 10 of 10 |
+    | `ubuntu-24.04` with the docs' profile (as before) | passes (label `bwrap (unconfined)`) | 221 of 221, 29 of 29, 10 of 10 |
+
+    The trial and the real binary agreed on every setup. The first two fixes cost what the docs name for the profile: AppArmor no longer takes the capabilities away from what runs in the sandbox, which is how Ubuntu 24.04 behaves with that profile, and any program can use `bwrap` to get a user namespace with capabilities. The sysctl lifts the restriction for every program on the machine until a reboot. The Claude Code documentation (code.claude.com/docs/en/sandboxing, read on 1 December 2026) gives the profile and the sysctl for the AppArmor restriction and, in the first 100,000 of its 111,990 characters (the rest could not be fetched), says nothing about Ubuntu 26.04's own profile or about `apply-seccomp`.
+  - **What `check` says since 1.3.0** (README, "check"): the item `nested-userns` fails, the summary says "The sandbox starts, but no command can run in it", the exit code is 1, and the fix is the disabled-and-replaced profile, with the sysctl together with removing Ubuntu's profile as the way that lasts until a reboot. `check --live` reads the helper's message as an error of the sandbox. The e2e workflow has a job on `ubuntu-26.04` that runs `check` before the fix (it must say no, and the real Claude Code must show it), puts the profile in place as `check` says, and runs the checks and the tables against the binary.
 
 ## Not verified
 
@@ -778,7 +874,7 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
 - **Server-managed settings, macOS profiles and the Windows registry.** Not read, and not tried. The managed checks wrote a `managed-settings.json` in the system folder of a CI runner and removed it; that is the one managed source the tool reads. `managed-settings.d` (drop-in files) was read as the documentation describes it and was not put to the binary. The `--settings` and `--setting-sources` flags, which a launcher can add, cannot be seen from outside.
 - **An interactive session.** Not driven: the `/sandbox` panel, the prompt that asks about a new domain (the documentation says it appears in the default and `acceptEdits` modes), and the prompt for an unsandboxed retry. Everything real-binary here uses `claude -p`. Whether a running session picks up a changed settings file without a restart was not checked.
 - **Other permission modes.** The table of calls ran in `bypassPermissions` mode (so that every call runs and the place can be read from the stand-in programs), the approval table in the default mode, and the network checks in the default, `acceptEdits`, `dontAsk` and `bypassPermissions` modes. Auto mode and plan mode were not tried (auto mode needs a classifier answer that the fake API does not give), and approval was not tried in any mode but the default.
-- **The seccomp helper.** `check` does not try it. Claude Code's `apply-seccomp` failing with `write /proc/self/setgroups: Permission denied` (#43454) was not reproduced: the same command fails on ubuntu-latest and Claude Code runs fine there. A machine where the helper fails was not available, so what `check` says about it is a pointer, not a diagnosis.
+- **The seccomp helper itself.** `check` does not run it: the helper is inside the Claude Code binary and no way to start it alone was found. What `check` tries is the step that fails on Ubuntu 26.04, a user namespace created by a program inside the sandbox, and that trial agreed with the real binary on every setup run (below). The #43454 of other reporters (what they ran, on which distribution) was not reproduced anywhere but on Ubuntu 26.04, so on another machine where it fails, the `nested-userns` line may fail for a cause that is not AppArmor, and then it says the plain cause (user namespaces refused inside another one) without a fix.
 - **Settings tried by neither the table nor the checks.** Their lint rules and the lines of `show` are from the documentation: `allowAppleEvents`, `enableWeakerNetworkIsolation`, `allowLocalBinding`, `allowUnixSockets`, `allowMachLookup`, `ignoreViolations`, `ripgrep`, `filesystem.denyRead`, `allowRead`, `allowManagedReadPathsOnly` and `disabled`, `network.tlsTerminate`, `credentials`, and the SOCKS proxy. The rules table marks each rule `docs` or `binary`.
 - **Containers.** `enableWeakerNestedSandbox` was run on a CI runner, which is not a container: only the change in bubblewrap's command line was recorded, not what the setting does inside Docker or Podman.
 - **Windows beyond Claude Code 2.1.295 and 2.1.299.** There the sandbox is behind a feature gate that was off ("Sandbox disabled: ... the Windows sandbox is not active on this session (feature gate off)"). `check` says what that version did and exits 0; a later version that turns the gate on is not covered, and CI has no Windows job for the binary. The Windows runs were made by hand.
@@ -804,7 +900,7 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
 | `.claude-plugin/` | The plugin manifest and its icon |
 | `examples/` | `shop`, a project with findings, and `locked`, a project whose retry is refused: the README's examples |
 | `test/` | `npm test`. The helper files: `helpers.mjs` (the guard that points `HOME`, `USERPROFILE`, `CLAUDE_CONFIG_DIR` and the managed folder at a throwaway one), `why-table.mjs` and `domain-table.mjs` (the calls and the domain entries that `why` and the lint are held to), `oracle.mjs` and `claude-sandbox.mjs` (run the real binary), `managed.mjs` (writes managed settings on a CI runner), `fake-claude.mjs` and `fakesys.mjs` (stand in for the binary and for a machine). `e2e-*.test.mjs` put the claims to the binary, `readme.test.mjs` holds the README to the code |
-| `.github/workflows/` | `test.yml` (the suite on three systems and four Node versions) and `e2e.yml` (the real binary on Linux with and without bubblewrap, and on macOS) |
+| `.github/workflows/` | `test.yml` (the suite on three systems and four Node versions) and `e2e.yml` (the real binary on Linux with and without bubblewrap, on Ubuntu 26.04 before and after the AppArmor profile, and on macOS) |
 
 Related: [claude-permission-doctor](https://github.com/nrzz/claude-permission-doctor) explains why a permission prompt appeared and finds dead rules (its command reader and rule matcher are in `src/engine/`), [claude-settings-doctor](https://github.com/nrzz/claude-settings-doctor) shows the merged settings and lints them against the schema, and [claude-automode-doctor](https://github.com/nrzz/claude-automode-doctor) says what auto mode decided.
 

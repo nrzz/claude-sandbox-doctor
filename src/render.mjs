@@ -82,7 +82,7 @@ export function renderCheck(m, { color = false } = {}) {
       out.push(m.live.ok ? "The sandbox kept the command inside, refused the write and refused the connection." : "The probes did not all end as a working sandbox would end them.");
     }
   } else if (m.hasSandbox && m.ok) {
-    out.push(p.dim("Not tried: a real Claude Code run (check --live does that, at zero tokens), the proxy that checks the allowed domains, the seccomp helper."));
+    out.push(p.dim("Not tried: a real Claude Code run (check --live does that, at zero tokens), the proxy that checks the allowed domains, the seccomp helper itself (only the user namespace it needs)."));
   }
   return `${out.join("\n")}\n`;
 }

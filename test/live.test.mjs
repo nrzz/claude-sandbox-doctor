@@ -44,6 +44,15 @@ test("judge: what each probe's result says", () => {
   }
 });
 
+test("judge: the seccomp helper's refusal on Ubuntu 26.04 (runs 46664363636 and 44492576686) is an error of the sandbox, not a blocked write or a command outside it", () => {
+  const text = "Exit code 1\napply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied";
+  for (const kind of ["inside", "write", "network"]) {
+    const j = judge(kind, { text, isError: true });
+    assert.equal(j.outcome, "error", kind);
+    assert.match(j.evidence, /^the sandbox could not start the command: apply-seccomp: write \/proc\/self\/setgroups \(nested userns is capability-restricted/, kind);
+  }
+});
+
 test("readStream: the tool results with their decisions, the result event, and the warnings on stderr", () => {
   const out = [JSON.stringify({ type: "system", subtype: "init" }), JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "hi", is_error: true }] }, tool_result_meta: [{ id: "t1", permission_decision: { decision: "reject", source: "config" } }] }), "not json", JSON.stringify({ type: "result", subtype: "success", permission_denials: [{ tool_use_id: "t1" }] })].join("\n");
   const s = readStream(out, "[SandboxDebug] x\n⚠ Sandbox disabled: dependencies are missing\n  Commands will run WITHOUT sandboxing.\n");

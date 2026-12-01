@@ -2,6 +2,14 @@
 
 All notable changes to claude-sandbox-doctor are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-01
+
+- `check` no longer says the sandbox can start where every command fails. On Ubuntu 26.04 (GitHub's `ubuntu-latest` since November, [#4](https://github.com/nrzz/claude-sandbox-doctor/issues/4)) bubblewrap starts, but Ubuntu's own AppArmor profile for bwrap (`bwrap-userns-restrict`) takes the capabilities away from everything it starts, so Claude Code's seccomp helper cannot create the user namespace it needs, and every command ends with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN)`. A second trial runs `unshare -Ur` inside the same bubblewrap command (the new `nested-userns` item); where it fails `check` fails, exits 1, says "The sandbox starts, but no command can run in it", names the cause (the label `bwrap//&unpriv_bwrap` read inside the sandbox) and gives the fixes that worked, with what each costs: the profile of the Claude Code docs in place of Ubuntu's, or the sysctl together with removing Ubuntu's profile. The trial agreed with the real binary on every setup tried; the docs' profile beside Ubuntu's, the sysctl alone, `enableWeakerNestedSandbox` and `allowNestedUserNamespaces` did not help.
+- `check --live` reads `apply-seccomp: ...` in a command's result as an error of the sandbox (it had read it as "ran outside the sandbox" and "blocked").
+- The trial of 1.0.0 to 1.2.0, `unshare -U sh -c 'echo deny > /proc/self/setgroups'`, fails on every machine seen, Ubuntu 24.04 with a working sandbox included, so it stays as information with that said.
+- The e2e workflow has a job on `ubuntu-26.04`: `check` before the fix must say no and the real Claude Code must show the helper's error, then the profile is put in place as `check` says, and the checks and the tables run against the binary. The README's "What was verified" has the cause and the setups tried, with run ids.
+- `ROADMAP.md` keeps the part that is left: `check` naming the failing step of the helper where the cause is not AppArmor. 231 automated tests, of which 193 pass and 38 are skipped without a Claude Code binary.
+
 ## [1.2.0] - 2026-11-19
 
 - `show`, `why` and the JSON follow Claude Code 2.1.324, which turned `sandbox.autoAllowBashIfSandboxed` off when it is not set. Its settings schema says "Default: false, so sandboxed commands go through the same permission flow as any other command"; 2.1.323 read an unset value as true. An unset key is now off: `show` says "off ... (not set: off from Claude Code 2.1.324, on in 2.1.323 and earlier)", `why` says that a sandboxed call goes through the regular permission flow and why, and `show --json` has `effective.autoAllowSet`. `check --live` sets the key to `true` for its trial, so the trial's commands still run in the sandbox without a prompt.
@@ -29,6 +37,7 @@ All notable changes to claude-sandbox-doctor are written here. The format follow
 - What the tool says about Claude Code is what the real binary did: the tests put a table of calls, a table of approvals, a table of domain entries, the rows that need managed settings, the bubblewrap command line, the merged-usr layout, the keys that do nothing and the network under each permission mode to Claude Code 2.1.289 to 2.1.302 in CI on Linux and macOS, and the Windows paths to 2.1.295 and 2.1.299 on Windows. The README's "What was verified, and how" says what was asked and what was not.
 - Zero tokens for the tool. The skill is user-only, adds nothing to a request that does not use it, and hands the model at most 12 findings and 7 lines of checks.
 
+[1.3.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.2.0
 [1.1.1]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.1.1
 [1.1.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.1.0

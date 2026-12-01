@@ -127,6 +127,10 @@ export function judge(kind, call, { denied = false, fileCreated = false, warning
   const violation = /<sandbox_violations>([\s\S]*?)<\/sandbox_violations>/.exec(t);
   const bwrap = /^bwrap: .*$/m.exec(t);
   if (bwrap && !violation) return { outcome: "error", evidence: `the sandbox could not start the command: ${bwrap[0].trim()}` };
+  // Claude Code's seccomp helper runs inside bubblewrap's sandbox; where it cannot create its user namespace there (Ubuntu 26.04's
+  // AppArmor profile for bwrap) no command starts, and what it prints would otherwise read as a blocked write
+  const seccomp = /^apply-seccomp: .*$/m.exec(t);
+  if (seccomp && !violation) return { outcome: "error", evidence: `the sandbox could not start the command: ${seccomp[0].trim()}` };
   if (kind === "network" && (violation || /^403$/m.test(t))) {
     const v = violation ? /deny network-outbound ([^\s]+)/.exec(violation[1]) : null;
     return { outcome: "blocked", evidence: `the sandbox's proxy refused it${v ? ` and named ${v[1]}` : " (HTTP 403)"}` };
