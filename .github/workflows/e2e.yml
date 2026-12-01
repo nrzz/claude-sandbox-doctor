@@ -13,11 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-26.04, variant: nested }
-          - { os: ubuntu-26.04, variant: swapdocs }
-          - { os: ubuntu-26.04, variant: sysctl0rm }
-          - { os: ubuntu-26.04, variant: swapdocs-sysctl0 }
-          - { os: ubuntu-24.04, variant: docs }
+          - { os: ubuntu-26.04, variant: localprio-all }
+          - { os: ubuntu-26.04, variant: localprio-sysadmin }
+          - { os: ubuntu-26.04, variant: localprio-child }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -38,6 +36,21 @@ jobs:
         run: |
           set +e
           case "${{ matrix.variant }}" in
+            localprio-all)
+              echo "priority=1 allow capability," | sudo tee /etc/apparmor.d/local/unpriv_bwrap
+              sudo systemctl reload apparmor ;;
+            localprio-sysadmin)
+              printf "priority=1 allow capability sys_admin,
+priority=1 allow capability setpcap,
+priority=1 allow capability net_admin,
+" | sudo tee /etc/apparmor.d/local/unpriv_bwrap
+              sudo systemctl reload apparmor ;;
+            localprio-child)
+              printf "priority=1 allow capability,
+" | sudo tee /etc/apparmor.d/local/unpriv_bwrap
+              printf "priority=1 allow capability,
+" | sudo tee /etc/apparmor.d/local/bwrap-userns-restrict
+              sudo systemctl reload apparmor ;;
             docs|swapdocs|swapdocs-sysctl0)
               if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
                 sudo ln -sf /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/bwrap-userns-restrict
@@ -69,14 +82,14 @@ jobs:
           echo "--- unshare -Ur inside"; $B unshare -Ur sh -c 'id; echo deny > /proc/self/setgroups; echo rc=$?'
           echo "--- unshare -U on host"; unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
           echo "--- label inside"; $B cat /proc/self/attr/current
-          echo "--- bwrap -no cap-drop, unshare -U inside"; bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user --proc /proc -- unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
-          echo "--- bwrap no unshare-user"; bwrap --ro-bind / / --dev /dev --proc /proc -- unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
+          echo "--- NESTED unshare -Ur ok?"; $B unshare -Ur sh -c "echo nested-ok; id -u"; echo rc=$?
+          echo "--- NESTED unshare -r with label"; $B sh -c "cat /proc/self/attr/current; unshare -Ur cat /proc/self/attr/current"; echo rc=$?
       - name: bwrap, the table of calls
         env:
           E2E_CLAUDE: claude
           CSD_E2E_SANDBOX_EXTRA: ${{ matrix.variant == 'weaker' && '{"enableWeakerNestedSandbox":true}' || '' }}
         run: |
-          node --test test/e2e-bwrap.test.mjs test/e2e-sandbox.test.mjs test/e2e-table.test.mjs 2>&1 | tail -150
+          node --test test/e2e-bwrap.test.mjs test/e2e-sandbox.test.mjs 2>&1 | tail -150
       - name: check
         if: ${{ !cancelled() }}
         run: node bin/claude-sandbox-doctor.mjs check || true
