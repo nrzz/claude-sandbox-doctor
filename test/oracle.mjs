@@ -21,6 +21,7 @@ const fill = (command, sb) => command.split("{BIN}").join(fwd(sb.bin));
 /** Write the settings files of a group into a world (and the allow rule for Bash when asked). */
 export function writeSettings(sb, settings, { allowBash = true } = {}) {
   const user = { ...(settings.user || {}) };
+  if (process.env.CSD_E2E_SANDBOX_EXTRA) user.sandbox = { ...(user.sandbox || {}), ...JSON.parse(process.env.CSD_E2E_SANDBOX_EXTRA) };
   if (allowBash) user.permissions = { ...(user.permissions || {}), allow: [...((user.permissions && user.permissions.allow) || []), "Bash"] };
   if (Object.keys(user).length) put(sb.user, user);
   if (settings.project) put(sb.project, settings.project);

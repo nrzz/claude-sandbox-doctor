@@ -8,32 +8,49 @@ on:
         default: "latest"
 jobs:
   diag:
+    name: ${{ matrix.variant }}
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stock, docs, sysctl0, weaker, rmprofile]
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y bubblewrap socat
-      - name: facts
+      - name: profiles
         run: |
           set +e
-          cat /etc/os-release | head -3; uname -a
-          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces kernel.apparmor_restrict_unprivileged_unconfined
-          sysctl -a 2>/dev/null | grep -i -E "apparmor|userns"
-          bwrap --version; which unshare; unshare --version
-          sudo aa-status | head -60
-          ls /etc/apparmor.d/ | head -80
-          dpkg -l | grep -i -E "apparmor|bubblewrap"
-          id; cat /proc/self/status | grep -i cap
+          ls -l /etc/apparmor.d/ | grep -i -E "bwrap|userns|unpriv"
+          for f in /etc/apparmor.d/bwrap*; do echo "=== $f"; cat $f; done
+          dpkg -L bubblewrap | grep -i -E "apparmor|profile"
+          grep -rl "unpriv_bwrap" /etc/apparmor.d/ 
+          cat /etc/apparmor.d/abi/4.0 | head -30
+      - name: variant
+        run: |
+          set +e
+          case "${{ matrix.variant }}" in
+            docs)
+              sudo tee /etc/apparmor.d/bwrap > /dev/null <<'EOT'
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+            include if exists <local/bwrap>
+          }
+          EOT
+              sudo systemctl reload apparmor ;;
+            sysctl0) sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 ;;
+            rmprofile) sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; sudo aa-status | grep -i bwrap ;;
+          esac
+          sudo aa-status | grep -i bwrap
+          sysctl kernel.apparmor_restrict_unprivileged_userns
       - run: npm install -g @anthropic-ai/claude-code@${{ inputs.claude_version || 'latest' }} && claude --version
-      - name: helper
-        run: |
-          set +e
-          R=$(npm root -g)/@anthropic-ai/claude-code
-          ls $R; find $R -iname "*seccomp*" | head -20; find / -name "apply-seccomp*" -not -path "/proc/*" 2>/dev/null | head
-          for f in $(find $R -name "apply-seccomp*" -type f | head -3); do file $f; ls -l $f; strings $f | grep -i -E "setgroups|userns|CAP_SYS_ADMIN|unshare|prctl" ; done
-      - name: trials without any fix
+      - name: trials
         run: |
           set +e
           B="bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user --cap-drop ALL --proc /proc --"
@@ -41,8 +58,18 @@ jobs:
           echo "--- unshare -U inside"; $B unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
           echo "--- unshare -Ur inside"; $B unshare -Ur sh -c 'id; echo deny > /proc/self/setgroups; echo rc=$?'
           echo "--- unshare -U on host"; unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
-          echo "--- caps inside"; $B grep -i cap /proc/self/status
-          echo "--- apparmor label inside"; $B cat /proc/self/attr/current
-          echo "--- host label"; cat /proc/self/attr/current
-          dmesg 2>/dev/null | grep -i apparmor | tail -20
-          sudo journalctl -k 2>/dev/null | grep -i -E "apparmor|userns" | tail -20
+          echo "--- label inside"; $B cat /proc/self/attr/current
+          echo "--- bwrap -no cap-drop, unshare -U inside"; bwrap --new-session --die-with-parent --unshare-net --ro-bind / / --dev /dev --unshare-pid --unshare-user --proc /proc -- unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
+          echo "--- bwrap no unshare-user"; bwrap --ro-bind / / --dev /dev --proc /proc -- unshare -U sh -c 'echo deny > /proc/self/setgroups; echo rc=$?'
+      - name: bwrap, the table of calls
+        env:
+          E2E_CLAUDE: claude
+          CSD_E2E_SANDBOX_EXTRA: ${{ matrix.variant == 'weaker' && '{"enableWeakerNestedSandbox":true}' || '' }}
+        run: |
+          node --test test/e2e-bwrap.test.mjs test/e2e-sandbox.test.mjs test/e2e-table.test.mjs 2>&1 | tail -150
+      - name: check
+        if: ${{ !cancelled() }}
+        run: node bin/claude-sandbox-doctor.mjs check || true
+      - name: kernel log
+        if: ${{ !cancelled() }}
+        run: sudo journalctl -k 2>/dev/null | grep -i -E "userns|unpriv_bwrap|bwrap" | tail -30
