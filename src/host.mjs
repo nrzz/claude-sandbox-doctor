@@ -89,6 +89,28 @@ export function explainBwrapError(text, { apparmorRestricts = false, userns = {}
   return { kind: "other", text: first(t) || "bubblewrap failed without a message", fix: "Run the command shown above by hand to see more." };
 }
 
+/** What the nested trial prints when it works. */
+export const NESTED_OK = "sandbox-doctor-nested-ok";
+
+/**
+ * What a failed nested trial says, in words, with the fixes that were seen to work. The trial is the step Claude Code's seccomp
+ * helper (apply-seccomp) takes inside bubblewrap's sandbox: it creates a user namespace of its own there. Where that is refused
+ * every command fails before it starts, with "apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted;
+ * caller must provide CAP_SYS_ADMIN): Permission denied". `label` is the AppArmor label the trial read inside the sandbox.
+ * Returns { kind, text, fix }.
+ */
+export function explainNestedError(text, { label = "", apparmorRestricts = false, packagedProfile = false } = {}) {
+  if (/unpriv_bwrap/.test(label) || (apparmorRestricts && packagedProfile)) {
+    return {
+      kind: "unpriv-bwrap",
+      text: "Ubuntu's own AppArmor profile for bwrap (bwrap-userns-restrict, from Ubuntu 26.04) takes the capabilities away from every program that bubblewrap starts (they run as bwrap//&unpriv_bwrap), so nothing inside the sandbox can create a user namespace of its own, and Claude Code's seccomp helper needs one",
+      fix: "Put the profile of the Claude Code docs in place of Ubuntu's: `sudo ln -s /etc/apparmor.d/bwrap-userns-restrict /etc/apparmor.d/disable/`, `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict`, write /etc/apparmor.d/bwrap as the docs show (profile bwrap /usr/bin/bwrap flags=(unconfined) with `userns,`), then `sudo apparmor_parser -r /etc/apparmor.d/bwrap`. Every command then ran on Ubuntu 26.04 with Claude Code 2.1.333. Cost: AppArmor no longer takes the capabilities away from what runs in the sandbox (as on Ubuntu 24.04 with that profile), and any program on the machine can use bwrap to get a user namespace with capabilities. Or, until you reboot: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict` (it also worked; cost: the restriction is off for every program on the machine; the sysctl alone did not help, nor did the docs' profile written beside Ubuntu's, enableWeakerNestedSandbox, sandbox.allowNestedUserNamespaces or an AppArmor local override of unpriv_bwrap).",
+    };
+  }
+  if (apparmorRestricts) return { kind: "apparmor-nested", text: "AppArmor refuses the user namespace that Claude Code's seccomp helper creates inside the sandbox (kernel.apparmor_restrict_unprivileged_userns is 1)", fix: "Let bwrap and the programs it starts use user namespaces: the profile for /usr/bin/bwrap from the sandboxing page of the Claude Code docs (flags=(unconfined), with `userns,`), then `sudo apparmor_parser -r /etc/apparmor.d/bwrap`; or, until you reboot, `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` (it switches the restriction off for every program)." };
+  return { kind: "nested", text: "a program inside the sandbox cannot create a user namespace of its own, which Claude Code's seccomp helper needs (nested user namespaces are refused here)", fix: "Find what refuses a user namespace inside another one: user.max_user_namespaces, a seccomp profile of the container that forbids unshare, or a Linux security module. Run the command shown above by hand to see the error." };
+}
+
 /** The sysctl values that bear on user namespaces: { clone, max, apparmor } as strings, or null when the file is not there. */
 function userNamespaceSettings(sys) {
   return {
@@ -212,8 +234,31 @@ export function checkHost(sys, { settings = {}, light = false } = {}) {
     push(item("namespaces", "fail", `bubblewrap cannot start a sandbox: ${first(text) || r.error || `exit ${r.status}`}`, { detail: `${e.text}. ${nsDetail ? `Seen: ${nsDetail}. ` : ""}The trial is ${shown}`, fix: e.fix, issue: e.issue || null }));
     if (e.kind === "exec") push(item("merged-usr", "fail", "/bin/bash does not run inside the mounts (execvp: No such file or directory)", { fix: e.fix, issue: e.issue }));
   }
-  // the command of anthropics/claude-code#43454: a new user namespace, and a write to /proc/self/setgroups in it
   const un = sys.which("unshare");
+  // what Claude Code's seccomp helper does inside the sandbox (anthropics/claude-code#43454): it creates a user namespace of its
+  // own there. The trial is the same bubblewrap command with `unshare -Ur` in it, which makes a user namespace and writes its
+  // setgroups, uid_map and gid_map files. (A shell that writes /proc/self/setgroups after unshare -U fails on every machine, because
+  // the exec of the shell makes the process undumpable: it fails on Ubuntu 24.04 too, where every command runs, so it says nothing.)
+  if (started) {
+    if (!un) push(item("nested-userns", "skip", "a user namespace inside the sandbox was not tried", { detail: "unshare is not installed" }));
+    else {
+      const script = `printf 'apparmor: '; cat /proc/self/attr/current 2>/dev/null || echo none; ${un} -Ur /bin/sh -c 'echo ${NESTED_OK}'`;
+      const nestedArgs = [...trialGroups(settings.enableWeakerNestedSandbox === true).flat(), "--", "/bin/sh", "-c", script];
+      const n = sys.exec(bw, nestedArgs, { timeout: 15000 });
+      const label = (/^apparmor: (.*)$/m.exec(String(n.stdout)) || [])[1] || "";
+      const shownTrial = `bwrap ${nestedArgs.slice(0, -1).join(" ")} "${script}"`;
+      if (n.status === 0 && String(n.stdout).includes(NESTED_OK)) {
+        push(item("nested-userns", "ok", "a program inside the sandbox can create a user namespace of its own (the step Claude Code's seccomp helper takes)", { detail: `${label && label !== "none" ? `AppArmor label inside the sandbox: ${label}; ` : ""}the trial is ${shownTrial}` }));
+      } else {
+        out.broken = true;
+        out.nested = true;
+        const text = `${n.stderr}${String(n.stdout).replace(/^apparmor: .*$/m, "")}`.trim();
+        const e = explainNestedError(text, { label, apparmorRestricts, packagedProfile: sys.exists("/etc/apparmor.d/bwrap-userns-restrict") });
+        push(item("nested-userns", "fail", `bubblewrap starts, but every command would fail in the sandbox: a user namespace cannot be created inside it (${first(text) || n.error || `exit ${n.status}`})`, { detail: `${e.text}. Claude Code then ends every command with "apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied" (anthropics/claude-code#43454; Ubuntu 26.04 is issue #4 of this repository). ${label && label !== "none" ? `AppArmor label inside the sandbox: ${label}. ` : ""}${nsDetail ? `Seen: ${nsDetail}. ` : ""}The trial is ${shownTrial}`, fix: e.fix, issue: "anthropics/claude-code#43454" }));
+      }
+    }
+  }
+  // the command of anthropics/claude-code#43454 as its reporters ran it: a new user namespace, and a write to /proc/self/setgroups in it
   if (!un) push(item("setgroups", "skip", "writing /proc/self/setgroups in a new user namespace was not tried", { detail: "unshare is not installed" }));
   else {
     const t2 = sys.exec(un, ["-U", "sh", "-c", "echo deny > /proc/self/setgroups"], { timeout: 15000 });
@@ -222,11 +267,11 @@ export function checkHost(sys, { settings = {}, light = false } = {}) {
       const why = first(t2.stderr) || `exit ${t2.status}`;
       push(item("setgroups", started ? "info" : "warn", `unshare -U cannot write /proc/self/setgroups here: ${why}`, {
         detail: started
-          ? "This is the command of anthropics/claude-code#43454 (54 reactions on 16 October 2026), where Claude Code's apply-seccomp helper fails with \"write /proc/self/setgroups: Permission denied\". Here bubblewrap starts anyway, so the command does not by itself stop the sandbox: --live shows what Claude Code does."
+          ? "This is the command of anthropics/claude-code#43454 (54 reactions on 16 October 2026), where Claude Code's apply-seccomp helper fails with \"write /proc/self/setgroups: Permission denied\". Here bubblewrap starts anyway, so the command does not by itself stop the sandbox (it fails on Ubuntu 24.04 too, where every command runs): the nested-userns line is the trial that tells, and --live shows what Claude Code does."
           : "This is the command of anthropics/claude-code#43454, where Claude Code's apply-seccomp helper fails with \"write /proc/self/setgroups: Permission denied\". Bubblewrap fails here too, so user namespaces are restricted on this machine.",
       }));
     }
   }
-  out.summary = out.ok ? "The sandbox can start on this machine." : out.missing.length ? `Missing: ${out.missing.join(", ")}.` : "The sandbox cannot start on this machine.";
+  out.summary = out.ok ? "The sandbox can start on this machine." : out.nested && out.missing.length === 0 ? "The sandbox starts, but no command can run in it: a user namespace cannot be created inside it, and Claude Code's seccomp helper needs one." : out.missing.length ? `Missing: ${out.missing.join(", ")}.` : "The sandbox cannot start on this machine.";
   return out;
 }

@@ -1,6 +1,7 @@
 // A machine that is not the one the tests run on: the `sys` object of src/host.mjs played from a description. The outputs of the
 // real machines below were read from the CI logs of 16 October 2026 (GitHub's ubuntu-latest with Ubuntu 24.04.5 and kernel
-// 6.17.0-1022-azure, and macos-latest with macOS 26.6.2).
+// 6.17.0-1022-azure, and macos-latest with macOS 26.6.2). The 26.04 machine is GitHub's ubuntu-26.04 image of 1 December 2026
+// (Ubuntu 26.04.1 LTS, kernel 7.0.0-1020-azure, bubblewrap 0.11.1, runs 46664363636 and 46665679262 of nrzz/claude-sandbox-doctor).
 
 /**
  * fakeSys({ platform, files, links, programs, runs, env, arch, release })
@@ -43,22 +44,35 @@ const UBUNTU = {
 const MERGED_USR = { "/bin": "usr/bin", "/lib": "usr/lib", "/lib64": "usr/lib64", "/sbin": "usr/sbin" };
 const BWRAP_FAILS = "bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted";
 const SETGROUPS_DENIED = "sh: 1: cannot create /proc/self/setgroups: Permission denied";
+// what the nested trial (bwrap ... -- /bin/sh -c "printf apparmor; cat attr/current; unshare -Ur ...") printed on the runners
+const NESTED_OK_OUT = "apparmor: bwrap (unconfined)\nsandbox-doctor-nested-ok\n"; // ubuntu-24.04 with the docs' profile; ubuntu-26.04 with it replacing Ubuntu's
+const NESTED_STACKED = { status: 1, stdout: "apparmor: bwrap//&unpriv_bwrap (enforce)\n", stderr: "unshare: write failed /proc/self/uid_map: Operation not permitted\n" }; // ubuntu-26.04 as it comes
+const UBUNTU_2604 = {
+  ...UBUNTU,
+  "/proc/version": "Linux version 7.0.0-1020-azure (buildd@lcy02-amd64-020) (x86_64-linux-gnu-gcc-15) #21-Ubuntu SMP PREEMPT Tue Oct 27 22:34:38 UTC 2026",
+  "/etc/os-release": 'PRETTY_NAME="Ubuntu 26.04.1 LTS"\nNAME="Ubuntu"\nVERSION_ID="26.04"\n',
+  "/proc/sys/kernel/osrelease": "7.0.0-1020-azure",
+  "/proc/sys/user/max_user_namespaces": "58121\n",
+};
 
 /** GitHub's ubuntu-latest with bubblewrap and socat installed: `profile` says whether the AppArmor profile for bwrap is there. */
-export function ubuntu({ profile = false, bwrap = true, socat = true, env = {} } = {}) {
+export function ubuntu({ profile = false, stacked = false, bwrap = true, socat = true, env = {} } = {}) {
   const programs = { unshare: "/usr/bin/unshare", bash: "/usr/bin/bash", sh: "/usr/bin/sh", ...(bwrap ? { bwrap: "/usr/bin/bwrap" } : {}), ...(socat ? { socat: "/usr/bin/socat" } : {}) };
   const runs = [
-    ["bwrap --version", { stdout: "bubblewrap 0.9.0\n" }],
+    ["bwrap --version", { stdout: stacked ? "bubblewrap 0.11.1\n" : "bubblewrap 0.9.0\n" }],
     ["socat -V", { stdout: "socat by Gerhard Rieger and contributors - see www.dest-unreach.org\nsocat version 1.8.0.0 on 03 Jul 2026 12:45:49\n   running on Linux version #22-Ubuntu SMP\n" }],
     [(f, a) => a[0] === "-U" && f.endsWith("unshare"), { status: 2, stderr: SETGROUPS_DENIED }],
-    [(f) => f.endsWith("bwrap") && !profile, { status: 1, stderr: BWRAP_FAILS }],
-    [(f, a) => f.endsWith("bwrap") && profile && a.includes("--version") === false, { status: 0, stdout: "sandbox-doctor-ok\n" }],
+    // the nested trial: a program inside the sandbox makes a user namespace of its own
+    [(f, a) => f.endsWith("bwrap") && (profile || stacked) && a.some((x) => /unshare -Ur/.test(x)), stacked ? NESTED_STACKED : { status: 0, stdout: NESTED_OK_OUT }],
+    [(f) => f.endsWith("bwrap") && !profile && !stacked, { status: 1, stderr: BWRAP_FAILS }],
+    [(f, a) => f.endsWith("bwrap") && (profile || stacked) && a.includes("--version") === false, { status: 0, stdout: "sandbox-doctor-ok\n" }],
   ];
-  // the version call must come before the failing trial
-  return fakeSys({ platform: "linux", files: UBUNTU, links: MERGED_USR, programs, runs, env });
+  // the version call must come before the failing trial. `stacked`: Ubuntu 26.04 as it comes, with its own AppArmor profile for bwrap
+  // (bwrap-userns-restrict): bubblewrap starts, and what it starts cannot make a user namespace
+  return fakeSys({ platform: "linux", files: stacked ? { ...UBUNTU_2604, "/etc/apparmor.d/bwrap-userns-restrict": "" } : UBUNTU, links: MERGED_USR, programs, runs, env, release: stacked ? "7.0.0-1020-azure" : undefined });
 }
 
 export const MAC = () => fakeSys({ platform: "darwin", arch: "arm64", release: "25.6.0", files: { "/usr/bin/sandbox-exec": "" }, programs: {}, runs: [["sw_vers", { stdout: "26.6.2\n" }], ["sandbox-exec", { status: 0 }]] });
 export const WINDOWS = () => fakeSys({ platform: "win32", arch: "x64", release: "10.0.26300" });
 
-export { UBUNTU as UBUNTU_FILES, BWRAP_FAILS, SETGROUPS_DENIED, MERGED_USR };
+export { UBUNTU as UBUNTU_FILES, UBUNTU_2604, NESTED_OK_OUT, NESTED_STACKED, BWRAP_FAILS, SETGROUPS_DENIED, MERGED_USR };

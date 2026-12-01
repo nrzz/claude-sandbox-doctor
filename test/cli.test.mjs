@@ -100,6 +100,18 @@ test("check through the command line: Windows says there is no sandbox and exits
   assert.equal(good.code, 0);
   assert.match(good.out, /The sandbox can start on this machine\./);
   assert.equal((await run(["check"], w, { sys: MAC() })).code, 0);
+  // Ubuntu 26.04 as it comes: bubblewrap starts, and every command would fail
+  const stacked = await run(["check"], w, { sys: ubuntu({ stacked: true }) });
+  assert.equal(stacked.code, 1);
+  assert.match(stacked.out.replace(/\s+/g, " "), /FAIL bubblewrap starts, but every command would fail in the sandbox: a user namespace cannot be created inside it/);
+  assert.match(stacked.out.replace(/\s+/g, " "), /Ubuntu.s own AppArmor profile for bwrap/);
+  assert.match(stacked.out.replace(/\s+/g, " "), /sudo apparmor_parser -R \/etc\/apparmor\.d\/bwrap-userns-restrict/);
+  assert.match(stacked.out.replace(/\s+/g, " "), /The sandbox starts, but no command can run in it/);
+  const sj = (await run(["check", "--json"], w, { sys: ubuntu({ stacked: true }) })).json();
+  assert.equal(sj.ok, false);
+  assert.equal(sj.items.find((i) => i.id === "nested-userns").status, "fail");
+  const smd = await run(["check", "--markdown"], w, { sys: ubuntu({ stacked: true }) });
+  assert.match(smd.out, /- FAIL bubblewrap starts, but every command would fail in the sandbox/);
 });
 
 test("check reads bwrapPath and socatPath from managed settings, and enableWeakerNestedSandbox from the merge", async () => {
