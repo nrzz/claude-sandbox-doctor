@@ -40,16 +40,11 @@ jobs:
               echo "priority=1 allow capability," | sudo tee /etc/apparmor.d/local/unpriv_bwrap
               sudo systemctl reload apparmor ;;
             localprio-sysadmin)
-              printf "priority=1 allow capability sys_admin,
-priority=1 allow capability setpcap,
-priority=1 allow capability net_admin,
-" | sudo tee /etc/apparmor.d/local/unpriv_bwrap
+              for c in sys_admin setpcap net_admin; do echo "priority=1 allow capability $c,"; done | sudo tee /etc/apparmor.d/local/unpriv_bwrap
               sudo systemctl reload apparmor ;;
             localprio-child)
-              printf "priority=1 allow capability,
-" | sudo tee /etc/apparmor.d/local/unpriv_bwrap
-              printf "priority=1 allow capability,
-" | sudo tee /etc/apparmor.d/local/bwrap-userns-restrict
+              echo "priority=1 allow capability," | sudo tee /etc/apparmor.d/local/unpriv_bwrap
+              echo "priority=1 allow capability," | sudo tee /etc/apparmor.d/local/bwrap-userns-restrict
               sudo systemctl reload apparmor ;;
             docs|swapdocs|swapdocs-sysctl0)
               if [ -e /etc/apparmor.d/bwrap-userns-restrict ]; then
