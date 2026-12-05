@@ -1,5 +1,5 @@
 // Checks against the real Claude Code binary (run only when E2E_CLAUDE points at one) about the plugin:
-//   it validates, also with --strict;
+//   it validates; --strict passes too up to 2.1.335, and from 2.1.336 fails on the one warning about the bin/ folder;
 //   the user-only skill adds nothing to a request that does not use it;
 //   /sandbox-doctor:check hands the model the lint report for the project and the check of the machine, whichever way Claude Code
 //   runs the command lines, and what it costs is measured (the README's "What it costs in tokens");
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT } from "./helpers.mjs";
-import { claudeInfo, fakeApi, put, runClaude, sandbox, skip, textBlocks, userText, claudeNoApi, IS_WIN } from "./claude-sandbox.mjs";
+import { atLeast, claudeInfo, fakeApi, put, runClaude, sandbox, skip, textBlocks, userText, claudeNoApi, IS_WIN } from "./claude-sandbox.mjs";
 
 const fwd = (p) => p.replace(/\\/g, "/");
 const main = (api) => api.requests.find((r) => userText(r).includes("PROBE-MAIN")) || api.requests[0];
@@ -25,10 +25,23 @@ function project(sb) {
   put(sb.project, { sandbox: { enabled: true, excludedCommands: ["docker", "sudo *"], network: { allowedDomains: ["https://github.com"] } } });
 }
 
-test("claude plugin validate accepts the plugin, also with --strict", { skip: skip(), timeout: 180000 }, async () => {
+test("claude plugin validate accepts the plugin; --strict does too up to 2.1.335, and from 2.1.336 fails on the one warning about bin/", { skip: skip(), timeout: 180000 }, async () => {
   const sb = sandbox("validate");
+  // From 2.1.336 `validate` warns that claude.ai refuses a plugin with files in its bin/ folder (this plugin's command is
+  // bin/claude-sandbox-doctor.mjs; Claude Code itself loads it). Without --strict it still passes ("Validation passed with warnings");
+  // --strict treats a warning as an error. It must be that one warning and no other. 2.1.335 and earlier: no warning.
+  const warns = atLeast(2, 1, 336);
   for (const args of [["plugin", "validate", ROOT], ["plugin", "validate", ROOT, "--strict"], ["plugin", "validate", path.join(ROOT, ".claude-plugin", "plugin.json"), "--strict"]]) {
     const r = await claudeNoApi(sb, args);
+    if (warns) {
+      assert.match(r.out, /Found 1 warning/, r.out + r.err);
+      assert.match(r.out, /bin: claude\.ai refuses a plugin with files in its bin\/ folder/, r.out + r.err);
+    }
+    if (warns && args.includes("--strict")) {
+      assert.equal(r.code, 1, r.out + r.err);
+      assert.match(r.out, /Validation failed \(--strict treats warnings as errors\)/);
+      continue;
+    }
     assert.equal(r.code, 0, r.out + r.err);
     assert.match(r.out, /Validation passed/);
   }

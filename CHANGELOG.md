@@ -2,6 +2,10 @@
 
 All notable changes to claude-sandbox-doctor are written here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+- Claude Code 2.1.336 added a warning to `claude plugin validate`: claude.ai refuses a plugin with files in its `bin/` folder, where this plugin's command is. Claude Code still loads the plugin and `validate` still passes, now with that warning; `--strict`, which treats a warning as an error, fails on it. The real-binary check and the README say so from 2.1.336 and keep the old answer for 2.1.335 and earlier (found with side-by-side installs of 2.1.333 to 2.1.337). Nothing in the tool changed.
+
 ## [1.3.0] - 2026-12-01
 
 - `check` no longer says the sandbox can start where every command fails. On Ubuntu 26.04 (GitHub's `ubuntu-latest` since November, [#4](https://github.com/nrzz/claude-sandbox-doctor/issues/4)) bubblewrap starts, but Ubuntu's own AppArmor profile for bwrap (`bwrap-userns-restrict`) takes the capabilities away from everything it starts, so Claude Code's seccomp helper cannot create the user namespace it needs, and every command ends with `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN)`. A second trial runs `unshare -Ur` inside the same bubblewrap command (the new `nested-userns` item); where it fails `check` fails, exits 1, says "The sandbox starts, but no command can run in it", names the cause (the label `bwrap//&unpriv_bwrap` read inside the sandbox) and gives the fixes that worked, with what each costs: the profile of the Claude Code docs in place of Ubuntu's, or the sysctl together with removing Ubuntu's profile. The trial agreed with the real binary on every setup tried; the docs' profile beside Ubuntu's, the sysctl alone, `enableWeakerNestedSandbox` and `allowNestedUserNamespaces` did not help.
