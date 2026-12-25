@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { claudeInfo, put, skip, IS_WIN } from "./claude-sandbox.mjs";
+import { atLeast, claudeInfo, put, skip, IS_WIN } from "./claude-sandbox.mjs";
 import { runSession } from "./oracle.mjs";
 import { run, world } from "./helpers.mjs";
 
@@ -33,6 +33,39 @@ test("a user file with a comment, a trailing comma or a value of the wrong type 
   assert.ok((await ids({ user: commented })).includes("file-ignored"));
   assert.ok((await ids({ user: trailing })).includes("file-ignored"));
   assert.ok((await ids({ user: { sandbox: { enabled: true, excludedCommands: "mytool" } } })).includes("file-ignored"));
+});
+
+test("a wrong value for one of the newer keys: preset, filesystem.deny, allowNestedUserNamespaces and network.allowLocalPorts drop the file, filesystem.ask and limits do not", { skip: SKIP || (!atLeast(2, 1, 358) && "put to 2.1.358"), timeout: 900000 }, async (t) => {
+  const seen = [];
+  for (const [label, extra, place] of [
+    ["credentials.preset", { credentials: { preset: "off" } }, "unsandboxed"],
+    ["filesystem.deny", { filesystem: { deny: "x" } }, "unsandboxed"],
+    ["allowNestedUserNamespaces", { allowNestedUserNamespaces: "x" }, "unsandboxed"],
+    ["network.allowLocalPorts", { network: { allowLocalPorts: "x" } }, "unsandboxed"],
+    ["filesystem.ask", { filesystem: { ask: "x" } }, "sandboxed"],
+    ["limits", { limits: "x" }, "sandboxed"],
+  ]) {
+    const r = await runSession({ label: "wrong-new", user: { sandbox: { enabled: true, ...extra } }, project: {}, commands: ["mytool run"] });
+    seen.push(`${label}: ${r.places[0]}`);
+    assert.deepEqual(r.places, [place], label);
+  }
+  t.diagnostic(`Claude Code ${claudeInfo().version}: ${seen.join("; ")}`);
+});
+
+test("saved logins (from 2.1.341): a sandboxed command cannot read ~/.ssh, credentials.preset \"none\" opens it from the user's file and not from a project's", { skip: SKIP || (!atLeast(2, 1, 341) && "new in 2.1.341"), timeout: 600000 }, async () => {
+  const read = async (user, project) => (await runSession({ label: "creds", user: { sandbox: { enabled: true, ...user } }, project, programs: [], commands: ["cat $HOME/.ssh/id_rsa; echo rc=$?"], setup: (sb) => put(path.join(sb.home, ".ssh", "id_rsa"), "PROBEKEY\n") })).calls[0].text;
+  assert.doesNotMatch(await read({}, {}), /PROBEKEY/);
+  assert.match(await read({ credentials: { preset: "none" } }, {}), /PROBEKEY/);
+  assert.doesNotMatch(await read({}, { sandbox: { credentials: { preset: "none" } } }), /PROBEKEY/);
+});
+
+test("in auto mode autoAllowBashIfSandboxed approves nothing (from 2.1.345): the safety check is asked", { skip: SKIP || (!atLeast(2, 1, 345) && "from 2.1.345"), timeout: 600000 }, async (t) => {
+  const run = (mode) => runSession({ label: "auto", mode, user: { sandbox: { enabled: true, autoAllowBashIfSandboxed: true }, skipAutoPermissionPrompt: true }, project: {}, commands: ["mytool run"], env: { CLAUDE_CODE_AUTO_MODE_SERVER: "0" } });
+  const plain = await run("default");
+  const auto = await run("auto");
+  assert.deepEqual(plain.places, ["sandboxed"]);
+  assert.deepEqual(auto.places, [null], "the fake API gives the safety check no verdict, so nothing runs");
+  t.diagnostic(`Claude Code ${claudeInfo().version}: auto mode: ${auto.calls[0].text.slice(0, 160)}`);
 });
 
 test("a key that is none does nothing, with no warning: excludedCommand for excludedCommands", { skip: SKIP, timeout: 300000 }, async () => {

@@ -11,7 +11,7 @@
  *   runs      [[test, result]]               exec(file, args): the first row whose test (a string the command line contains, or a
  *                                            function of (file, args)) matches gives { status, stdout, stderr }; else exit 0
  */
-export function fakeSys({ platform = "linux", files = {}, links = {}, programs = {}, runs = [], env = {}, arch = "x64", release = "6.17.0-1022-azure" } = {}) {
+export function fakeSys({ platform = "linux", files = {}, links = {}, programs = {}, runs = [], env = {}, arch = "x64", release = "6.17.0-1022-azure", stats = {} } = {}) {
   const calls = [];
   return {
     platform, env, arch, release, calls,
@@ -19,7 +19,11 @@ export function fakeSys({ platform = "linux", files = {}, links = {}, programs =
     exists: (p) => Object.prototype.hasOwnProperty.call(files, p) || Object.prototype.hasOwnProperty.call(links, p) || Object.values(programs).includes(p),
     isSymlink: (p) => Object.prototype.hasOwnProperty.call(links, p),
     readLink: (p) => (Object.prototype.hasOwnProperty.call(links, p) ? links[p] : null),
-    which: (name) => programs[name] || null,
+    // a program may be a list of copies, in PATH order; `stats` overrides { uid, mode } of a path (else root's, 755)
+    which: (name) => [programs[name] || []].flat()[0] || null,
+    all: (name) => [programs[name] || []].flat(),
+    stat: (p) => stats[p] || { uid: 0, mode: 0o40755 },
+    realPath: (p) => (Object.prototype.hasOwnProperty.call(links, p) ? links[p] : p),
     exec(file, args) {
       const line = [file, ...args].join(" ");
       calls.push(line);

@@ -22,14 +22,17 @@ export function realSys(env = process.env) {
     exists: (p) => fs.existsSync(p),
     isSymlink: (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } },
     readLink: (p) => { try { return fs.readlinkSync(p); } catch { return null; } },
-    which(name) {
-      const dirs = String(env.PATH || env.Path || "").split(path.delimiter).filter(Boolean);
-      for (const d of dirs) {
+    which(name) { return this.all(name)[0] || null; },
+    all(name) {
+      const found = [];
+      for (const d of String(env.PATH || env.Path || "").split(path.delimiter).filter(Boolean)) {
         const p = path.join(d, name);
-        try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) return p; } catch { /* not here */ }
+        try { fs.accessSync(p, fs.constants.X_OK); if (fs.statSync(p).isFile()) found.push(p); } catch { /* not here */ }
       }
-      return null;
+      return found;
     },
+    stat: (p) => { try { const s = fs.statSync(p); return { uid: s.uid, mode: s.mode }; } catch { return null; } },
+    realPath: (p) => { try { return fs.realpathSync(p); } catch { return p; } },
     exec(file, args, { timeout = 15000 } = {}) {
       const r = spawnSync(file, args, { encoding: "utf8", timeout, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...env, LC_ALL: "C" } });
       return { status: r.status, signal: r.signal, stdout: r.stdout || "", stderr: r.stderr || "", error: r.error ? String(r.error.code || r.error.message) : null };
@@ -64,6 +67,31 @@ export function detectPlatform(sys) {
 }
 
 const item = (id, status, title, extra = {}) => ({ id, status, title, ...extra });
+
+/** Can only root change this file? It, what it links to, and every folder above either: root's, and not writable by group or others. */
+export function rootOnly(sys, file) {
+  for (const start of [file, sys.realPath(file)]) {
+    for (let p = start; ; p = path.posix.dirname(p)) {
+      const s = sys.stat(p);
+      if (!s || s.uid !== 0 || (s.mode & 0o022) !== 0) return false;
+      if (p === path.posix.dirname(p)) break;
+    }
+  }
+  return true;
+}
+
+/**
+ * The copy of bwrap or socat that Claude Code on Linux starts when no managed path names one. From 2.1.346: the first on PATH that
+ * only root can change, or else the first on PATH. 2.1.345 and earlier: the first on PATH (put to the binary, README).
+ * Returns { path, first }, both null when the PATH has none.
+ */
+export function findProgram(sys, name) {
+  const found = sys.all(name);
+  return { path: found.find((p) => rootOnly(sys, p)) || found[0] || null, first: found[0] || null };
+}
+
+/** What `check` adds when 2.1.346 and earlier versions start different copies. */
+const otherCopy = (p, key) => (p.path !== p.first ? { detail: `Claude Code 2.1.346 and later starts this one, the first on PATH that only root can change. ${p.first} stands before it on PATH, and 2.1.345 and earlier start that one. Managed sandbox.${key} names a copy outright.` } : {});
 
 /** The version line a program prints, or "". */
 function versionOf(sys, file, args) {
@@ -186,14 +214,17 @@ export function checkHost(sys, { settings = {}, light = false } = {}) {
 
   // Linux and WSL2
   push(item("platform", "info", platform.label, { detail: platform.detail ? `kernel ${platform.detail}` : "" }));
-  const bw = settings.bwrapPath && path.isAbsolute(settings.bwrapPath) ? (sys.exists(settings.bwrapPath) ? settings.bwrapPath : null) : sys.which("bwrap");
-  const so = settings.socatPath && path.isAbsolute(settings.socatPath) ? (sys.exists(settings.socatPath) ? settings.socatPath : null) : sys.which("socat");
+  const named = (p) => ({ path: p, first: p });
+  const bwFound = settings.bwrapPath && path.isAbsolute(settings.bwrapPath) ? named(sys.exists(settings.bwrapPath) ? settings.bwrapPath : null) : findProgram(sys, "bwrap");
+  const soFound = settings.socatPath && path.isAbsolute(settings.socatPath) ? named(sys.exists(settings.socatPath) ? settings.socatPath : null) : findProgram(sys, "socat");
+  const bw = bwFound.path;
+  const so = soFound.path;
   if (!bw) {
     out.missing.push("bwrap");
     push(item("bwrap", "fail", settings.bwrapPath ? `bubblewrap is not at ${settings.bwrapPath} (sandbox.bwrapPath)` : "bubblewrap (bwrap) is not installed", { fix: "Install it: `sudo apt-get install bubblewrap socat` (Debian, Ubuntu), `sudo dnf install bubblewrap socat` (Fedora)." }));
   } else {
     const v = versionOf(sys, bw, ["--version"]);
-    push(item("bwrap", "ok", `${v || "bubblewrap"} at ${bw}`));
+    push(item("bwrap", "ok", `${v || "bubblewrap"} at ${bw}`, otherCopy(bwFound, "bwrapPath")));
   }
   if (!so) {
     out.missing.push("socat");
@@ -201,7 +232,7 @@ export function checkHost(sys, { settings = {}, light = false } = {}) {
   } else {
     const r = sys.exec(so, ["-V"], { timeout: 8000 });
     const line = (String(r.stdout).split("\n").find((l) => /^socat version/.test(l)) || first(r.stdout)).replace(/ on .*$/, "");
-    push(item("socat", "ok", `${line || "socat"} at ${so}`));
+    push(item("socat", "ok", `${line || "socat"} at ${so}`, otherCopy(soFound, "socatPath")));
   }
   const ns = userNamespaceSettings(sys);
   const nsDetail = [ns.clone !== null ? `kernel.unprivileged_userns_clone=${ns.clone}` : null, ns.max !== null ? `user.max_user_namespaces=${ns.max}` : null, ns.apparmor !== null ? `kernel.apparmor_restrict_unprivileged_userns=${ns.apparmor}` : null].filter(Boolean).join(", ");

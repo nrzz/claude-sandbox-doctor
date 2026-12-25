@@ -8,6 +8,7 @@
 import { mergeSandbox } from "./sandbox.mjs";
 import { deadEntryReason } from "./exclusion.mjs";
 import { SANDBOX_KEYS, SCOPE_TEXT, INTERPRETERS } from "./facts.mjs";
+import { RESTRICTIVE } from "./settings.mjs";
 import { parseContent } from "./engine/pattern.mjs";
 
 const SEVERITY_ORDER = { error: 0, warning: 1, note: 2 };
@@ -90,6 +91,8 @@ function isLocalAllowedAddress(raw) {
  */
 export const RULES = {
   "file-ignored": { severity: "error", basis: "binary", what: "a settings file that Claude Code drops whole: a comment, a trailing comma, or a value of the wrong type in its sandbox block" },
+  "managed-value": { severity: "warning", basis: "binary", what: "a value of the wrong type in the sandbox block of managed settings, which Claude Code leaves out or takes at its most restrictive, keeping the rest of the file" },
+  "managed-excluded-only": { severity: "warning", basis: "binary", what: "excludedCommands outside managed settings while managed settings set allowManagedExcludedCommandsOnly" },
   "unknown-key": { severity: "warning", basis: "binary", what: "a key the sandbox block does not have (a typo), which Claude Code ignores without a word" },
   "key-scope": { severity: "warning", basis: "mixed", what: "a key that only managed settings (or only user and managed settings) may set, in a file that may not (binary for bwrapPath, socatPath, enabledPlatforms, allowManagedDomainsOnly and strictAllowlist, docs for the other keys)" },
   "relative-path": { severity: "warning", basis: "binary", what: "a relative bwrapPath or socatPath in managed settings, which Claude Code drops" },
@@ -239,9 +242,9 @@ export function lintSettings(settings, { host, merged } = {}) {
         add({ id: "inert-here", severity: "warning", scope: f.scope, file: f.path, display: f.display, line: e.line, keyPath: `sandbox.${key}`, effect: "key", message: `sandbox.${key} ${text} (this machine: ${host && host.platform ? host.platform.label : platformId}).`, fix: `Remove it, or keep it if the file is shared with ${where}.` });
       }
     };
-    if (platformId !== "macos") here(["enableWeakerNetworkIsolation", "allowAppleEvents", "network.allowUnixSockets", "network.allowMachLookup"], "Macs", "only does something on macOS");
+    if (platformId !== "macos") here(["enableWeakerNetworkIsolation", "allowAppleEvents", "network.allowUnixSockets", "network.allowMachLookup", "allowNewRepositories", "network.covers", "network.trustGitOverSsh", "network.allowLocalPorts"], "Macs", "only does something on macOS");
     if (platformId === "linux" || platformId === "wsl2" || platformId === "wsl1") here(["network.allowLocalBinding"], "Macs", "only does something on macOS: on Linux and WSL2 a sandboxed command's localhost is private to it");
-    if (platformId === "macos" || platformId === "windows") here(["enableWeakerNestedSandbox", "bwrapPath", "socatPath"], "Linux and WSL2", "only does something on Linux and WSL2");
+    if (platformId === "macos" || platformId === "windows") here(["enableWeakerNestedSandbox", "allowNestedUserNamespaces", "bwrapPath", "socatPath"], "Linux and WSL2", "only does something on Linux and WSL2");
     // weaker nested sandbox
     const wn = sb.entries.enableWeakerNestedSandbox;
     if (wn && wn.value === true) add({ id: "weaker-nested", severity: "warning", scope: f.scope, file: f.path, display: f.display, line: wn.line, keyPath: "sandbox.enableWeakerNestedSandbox", effect: "none", message: "enableWeakerNestedSandbox gives up the fresh /proc mount: the sandbox bind-mounts the container's own /proc, which shows sandboxed commands the container's processes. The docs say to use it only when the outer container already provides the isolation you need.", fix: "Remove it unless Claude Code runs in an unprivileged container (docker, podman) where bubblewrap cannot mount /proc." });
@@ -269,6 +272,24 @@ export function lintSettings(settings, { host, merged } = {}) {
       }
     }
   }
+  // excludedCommands that managed settings have shut out
+  const shut = new Map();
+  for (const it of m.lists.excludedCommands || []) for (const ig of it.ignored) {
+    if (!/allowManagedExcludedCommandsOnly/.test(ig.reason)) continue;
+    if (!shut.has(ig.source.path)) shut.set(ig.source.path, { source: ig.source, items: [] });
+    shut.get(ig.source.path).items.push(it.value);
+  }
+  for (const g of shut.values()) add({ id: "managed-excluded-only", severity: "warning", scope: g.source.scope, file: g.source.path, display: g.source.display, line: g.source.line, keyPath: "sandbox.excludedCommands", effect: "entry", message: `${g.items.length} ${g.items.length === 1 ? "entry" : "entries"} of sandbox.excludedCommands here ${g.items.length === 1 ? "is" : "are"} ignored from Claude Code 2.1.345: managed settings set allowManagedExcludedCommandsOnly (${g.items.slice(0, 3).map((x) => JSON.stringify(x)).join(", ")}${g.items.length > 3 ? ", ..." : ""}).`, fix: "Ask your admin to add the entries to managed settings, or remove them." });
+
+  // a wrong value in managed settings: the rest of the file is kept
+  for (const f of settings.files) {
+    for (const p of (f.exists && f.invalid) || []) {
+      const key = p.path.slice(1).join(".");
+      const then = !key ? "takes autoAllowBashIfSandboxed and allowUnsandboxedCommands as false, among other locks" : key in RESTRICTIVE ? `takes it as ${RESTRICTIVE[key]}, the value that restricts` : "leaves it out";
+      add({ id: "managed-value", severity: "warning", scope: f.scope, file: f.path, display: f.display, line: p.line, keyPath: p.path.join("."), effect: "key", message: `${p.message}. In managed settings Claude Code keeps the rest of the file, ${then}, and says so at startup.`, fix: "Write a value of the right type." });
+    }
+  }
+
   // entries a repository file holds that an admin-required sandbox ignores
   const ignoredByKey = new Map();
   for (const key of Object.keys(m.lists)) for (const it of m.lists[key]) for (const ig of it.ignored) {

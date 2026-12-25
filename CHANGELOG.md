@@ -4,7 +4,18 @@ All notable changes to claude-sandbox-doctor are written here. The format follow
 
 ## [Unreleased]
 
-- Claude Code 2.1.336 added a warning to `claude plugin validate`: claude.ai refuses a plugin with files in its `bin/` folder, where this plugin's command is. Claude Code still loads the plugin and `validate` still passes, now with that warning; `--strict`, which treats a warning as an error, fails on it. The real-binary check and the README say so from 2.1.336 and keep the old answer for 2.1.335 and earlier (found with side-by-side installs of 2.1.333 to 2.1.337). Nothing in the tool changed.
+## [1.4.0] - 2026-12-25
+
+For Claude Code up to 2.1.358. Each statement about the binary was put to it on a CI runner; the README says on which versions.
+
+- `check` names the `bwrap` and `socat` that Claude Code starts. From 2.1.346 on Linux that is no longer the first on the PATH: it is the first copy on the PATH that only root can change, and the first on the PATH only when there is none. When the two differ, `check` says what 2.1.345 and earlier start.
+- New keys are known, where `lint` called them typos: `allowManagedExcludedCommandsOnly`, `allowNestedUserNamespaces`, `allowNewRepositories`, `limits`, `credentials.preset`, `filesystem.allow`, `deny` and `ask`, `network.allow`, `ask`, `deny`, `covers`, `trustGitOverSsh` and `allowLocalPorts`.
+- `allowManagedExcludedCommandsOnly` (2.1.345): `why` leaves out every entry outside managed settings, and `lint` says so (`managed-excluded-only`).
+- A value of the wrong type in managed settings no longer makes the tool drop the file: Claude Code keeps the rest of it (`managed-value`).
+- Auto mode (2.1.345): `why` no longer says a sandboxed command is approved without a prompt when the user's or managed settings make auto the default mode (`approval.how` `auto-mode`, `outcome` `classifier`), and the auto-allow text names the exception.
+- `show` says that saved SSH and cloud logins are hidden from sandboxed commands (2.1.341) unless `credentials.preset` is `"none"`.
+- The README no longer says `autoAllowBashIfSandboxed` is on by default.
+- The real-binary checks: `claude plugin validate` notes `bin/` instead of warning from 2.1.346, so `--strict` passes again; `claude -p` exits 1, not 0, for a skill whose command fails, from 2.1.346 (the skill still reaches no model, so the markdown reports still exit 0).
 
 ## [1.3.0] - 2026-12-01
 
@@ -41,6 +52,7 @@ All notable changes to claude-sandbox-doctor are written here. The format follow
 - What the tool says about Claude Code is what the real binary did: the tests put a table of calls, a table of approvals, a table of domain entries, the rows that need managed settings, the bubblewrap command line, the merged-usr layout, the keys that do nothing and the network under each permission mode to Claude Code 2.1.289 to 2.1.302 in CI on Linux and macOS, and the Windows paths to 2.1.295 and 2.1.299 on Windows. The README's "What was verified, and how" says what was asked and what was not.
 - Zero tokens for the tool. The skill is user-only, adds nothing to a request that does not use it, and hands the model at most 12 findings and 7 lines of checks.
 
+[1.4.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.4.0
 [1.3.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.3.0
 [1.2.0]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.2.0
 [1.1.1]: https://github.com/nrzz/claude-sandbox-doctor/releases/tag/v1.1.1

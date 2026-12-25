@@ -1,5 +1,5 @@
 // Checks against the real Claude Code binary (run only when E2E_CLAUDE points at one) about the plugin:
-//   it validates; --strict passes too up to 2.1.335, and from 2.1.336 fails on the one warning about the bin/ folder;
+//   it validates; --strict passes too, except from 2.1.336 to 2.1.345, where the bin/ folder is a warning;
 //   the user-only skill adds nothing to a request that does not use it;
 //   /sandbox-doctor:check hands the model the lint report for the project and the check of the machine, whichever way Claude Code
 //   runs the command lines, and what it costs is measured (the README's "What it costs in tokens");
@@ -25,17 +25,20 @@ function project(sb) {
   put(sb.project, { sandbox: { enabled: true, excludedCommands: ["docker", "sudo *"], network: { allowedDomains: ["https://github.com"] } } });
 }
 
-test("claude plugin validate accepts the plugin; --strict does too up to 2.1.335, and from 2.1.336 fails on the one warning about bin/", { skip: skip(), timeout: 180000 }, async () => {
+test("claude plugin validate accepts the plugin; --strict does too, except from 2.1.336 to 2.1.345, where bin/ is a warning", { skip: skip(), timeout: 180000 }, async () => {
   const sb = sandbox("validate");
-  // From 2.1.336 `validate` warns that claude.ai refuses a plugin with files in its bin/ folder (this plugin's command is
-  // bin/claude-sandbox-doctor.mjs; Claude Code itself loads it). Without --strict it still passes ("Validation passed with warnings");
-  // --strict treats a warning as an error. It must be that one warning and no other. 2.1.335 and earlier: no warning.
-  const warns = atLeast(2, 1, 336);
+  // This plugin's command is bin/claude-sandbox-doctor.mjs, and claude.ai refuses a plugin with files in bin/ (Claude Code loads it).
+  // From 2.1.336 to 2.1.345 `validate` says so in a warning, which --strict treats as an error; from 2.1.346 in a note, and --strict
+  // passes; before 2.1.336 it says nothing.
+  const warns = atLeast(2, 1, 336) && !atLeast(2, 1, 346);
   for (const args of [["plugin", "validate", ROOT], ["plugin", "validate", ROOT, "--strict"], ["plugin", "validate", path.join(ROOT, ".claude-plugin", "plugin.json"), "--strict"]]) {
     const r = await claudeNoApi(sb, args);
     if (warns) {
       assert.match(r.out, /Found 1 warning/, r.out + r.err);
       assert.match(r.out, /bin: claude\.ai refuses a plugin with files in its bin\/ folder/, r.out + r.err);
+    } else {
+      assert.doesNotMatch(r.out, /Found \d+ warning/, r.out + r.err);
+      if (atLeast(2, 1, 346)) assert.match(r.out, /Claude Code loads plugins with files in bin\/, but claude\.ai refuses them/, r.out + r.err);
     }
     if (warns && args.includes("--strict")) {
       assert.equal(r.code, 1, r.out + r.err);
@@ -134,13 +137,16 @@ test("a skill whose command line exits 1 never reaches the model, and the same s
     const api = await fakeApi();
     try {
       const r = await runClaude(sb, api, ["-p", "/csd-fail:check", "--plugin-dir", plug, "--output-format", "json", "--permission-mode", "default"]);
-      assert.equal(r.code, 0, r.err);
-      seen[variant] = { requests: api.requests.length, reached: Boolean(withSkill(api)) };
+      // from 2.1.346 `claude -p` exits 1 when it cannot build the prompt of a skill; before, 0. The skill reaches no model either way
+      assert.equal(r.code, !flag && atLeast(2, 1, 346) ? 1 : 0, r.err);
+      seen[variant] = { requests: api.requests.length, reached: Boolean(withSkill(api)), result: r.result };
     } finally { await api.close(); }
   }
   t.diagnostic(`a skill whose command exits 1: ${seen["without --markdown"].requests} requests reached the model; with --markdown: ${seen["with --markdown"].requests}`);
   assert.equal(seen["with --markdown"].reached, true, "the report reaches the model");
   assert.equal(seen["without --markdown"].reached, false, "a command that exits 1 drops the skill");
+  assert.equal(seen["without --markdown"].requests, 0, "no request at all");
+  assert.match(String(seen["without --markdown"].result.result), /Shell command failed for pattern/);
 });
 
 test("the skill's allowed-tools let the model run the commands with no prompt (permission mode default): the Bash tool, and on Windows the PowerShell tool", { skip: skip(), timeout: 240000 }, async () => {

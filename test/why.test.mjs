@@ -30,6 +30,17 @@ test("a call with a part that no entry covers stays inside, and says which part 
   assert.equal(r.approval.outcome, "approved");
 });
 
+test("in auto mode autoAllowBashIfSandboxed approves nothing: from the user's settings, not from a repository's", () => {
+  const w = world("why-auto");
+  w.user({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true }, permissions: { defaultMode: "auto" } });
+  const r = why(w, "npm test");
+  assert.deepEqual([r.approval.how, r.approval.outcome], ["auto-mode", "classifier"]);
+  const p = world("why-auto-project");
+  p.user({ sandbox: { enabled: true, autoAllowBashIfSandboxed: true } });
+  p.project({ permissions: { defaultMode: "auto" } });
+  assert.equal(why(p, "npm test").approval.how, "auto-allow");
+});
+
 test("a redirection keeps the whole call in the sandbox, whatever the entries say", () => {
   const w = world("why-redirect");
   w.user({ sandbox: { enabled: true, excludedCommands: ["gh *"] } });

@@ -53,10 +53,16 @@ jobs:
         continue-on-error: true
       - run: claude --version
         continue-on-error: true
-      - name: The sandbox, the keys, the bwrap command line, the merged-usr question and the plugin against the real binary
-        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-bwrap.test.mjs test/e2e-plugin.test.mjs
+      - name: The sandbox, the keys and the plugin against the real binary
+        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-schema.test.mjs test/e2e-plugin.test.mjs
         env:
           E2E_CLAUDE: claude
+      - name: The bwrap command line and which bwrap is started (alone, because it writes managed settings with sudo)
+        if: ${{ !cancelled() }}
+        run: node --test test/e2e-bwrap.test.mjs
+        env:
+          E2E_CLAUDE: claude
+          CSD_E2E_MANAGED: "1"
       - name: The table of calls against the real binary
         if: ${{ !cancelled() }}
         run: node --test test/e2e-table.test.mjs
@@ -169,10 +175,16 @@ jobs:
         env:
           E2E_CLAUDE: claude
           CSD_STAGE: after
-      - name: The sandbox, the keys, the bwrap command line, the merged-usr question and the plugin against the real binary
-        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-bwrap.test.mjs test/e2e-plugin.test.mjs
+      - name: The sandbox, the keys and the plugin against the real binary
+        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-schema.test.mjs test/e2e-plugin.test.mjs
         env:
           E2E_CLAUDE: claude
+      - name: The bwrap command line and which bwrap is started (alone, because it writes managed settings with sudo)
+        if: ${{ !cancelled() }}
+        run: node --test test/e2e-bwrap.test.mjs
+        env:
+          E2E_CLAUDE: claude
+          CSD_E2E_MANAGED: "1"
       - name: The table of calls against the real binary (every sandboxed command runs)
         if: ${{ !cancelled() }}
         run: node --test test/e2e-table.test.mjs
@@ -230,9 +242,15 @@ jobs:
       - run: claude --version
         continue-on-error: true
       - name: The sandbox, the keys and the plugin against the real binary
-        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-bwrap.test.mjs test/e2e-plugin.test.mjs
+        run: node --test test/e2e-sandbox.test.mjs test/e2e-keys.test.mjs test/e2e-schema.test.mjs test/e2e-plugin.test.mjs
         env:
           E2E_CLAUDE: claude
+      - name: The bwrap command line and which bwrap is started (alone, because it writes managed settings with sudo)
+        if: ${{ !cancelled() }}
+        run: node --test test/e2e-bwrap.test.mjs
+        env:
+          E2E_CLAUDE: claude
+          CSD_E2E_MANAGED: "1"
       - name: The table of calls against the real binary
         if: ${{ !cancelled() }}
         run: node --test test/e2e-table.test.mjs

@@ -117,7 +117,7 @@ Whether the Bash sandbox can start on this machine. It does not run Claude Code 
 
 ```text
 $ claude-sandbox-doctor check
-claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.4.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   ok    bubblewrap 0.9.0 at /usr/bin/bwrap
@@ -155,7 +155,7 @@ The line with `#43454` is information, not a failure: the command that fails in 
 
 ```text
 $ claude-sandbox-doctor check
-claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.4.0  can the Bash sandbox work here
 system    Linux, Ubuntu 26.04.1 LTS  (kernel 7.0.0-1020-azure)
 
   ok    bubblewrap 0.11.1 at /usr/bin/bwrap
@@ -216,7 +216,7 @@ That is exit code 1, and with `--live` every probe ends with the helper's own me
 
 ```text
 $ claude-sandbox-doctor check --live
-claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.4.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   ok    bubblewrap 0.9.0 at /usr/bin/bwrap
@@ -263,7 +263,7 @@ On macOS, in CI (the first part, `check` alone, is only the `sandbox-exec` line)
 
 ```text
 $ claude-sandbox-doctor check --live
-claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.4.0  can the Bash sandbox work here
 system    macOS 26.6.2  (arm64)
 
   ok    Seatbelt works: sandbox-exec ran a command under a profile (/usr/bin/sandbox-exec)
@@ -285,7 +285,7 @@ On a Linux machine that has neither `bubblewrap` nor `socat` (the CI job that re
 
 ```text
 $ claude-sandbox-doctor check
-claude-sandbox-doctor 1.3.0  can the Bash sandbox work here
+claude-sandbox-doctor 1.4.0  can the Bash sandbox work here
 system    Linux, Ubuntu 24.04.5 LTS  (kernel 6.17.0-1022-azure)
 
   FAIL  bubblewrap (bwrap) is not installed
@@ -320,7 +320,7 @@ The merged `sandbox` settings, with the file and line of every value. `~/shop` i
 
 ```text
 $ claude-sandbox-doctor show --project ~/shop
-claude-sandbox-doctor 1.3.0  the sandbox settings Claude Code merges
+claude-sandbox-doctor 1.4.0  the sandbox settings Claude Code merges
 project   /home/runner/shop
 config    /home/runner/.claude
 system    Linux, Ubuntu 24.04.5 LTS
@@ -337,6 +337,7 @@ What the keys add up to
   auto-allow          off: a sandboxed command goes through the regular permission flow (not set: off from Claude Code 2.1.324, on in 2.1.323 and earlier)
   failIfUnavailable   off: where the sandbox cannot start, commands run without it and a warning says so
   admin-required      no
+  saved logins        SSH, cloud and similar logins are hidden from sandboxed commands, from Claude Code 2.1.341
   read block          off
 
 Merged sandbox settings
@@ -375,7 +376,7 @@ Whether Claude Code runs a Bash call inside the sandbox or outside it, and which
 
 ```text
 $ claude-sandbox-doctor why "docker compose up -d" --project ~/shop
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/shop
 call      docker compose up -d
 
@@ -401,7 +402,7 @@ The entry `docker`, without a wildcard, matches only the bare command, so `docke
 
 ```text
 $ claude-sandbox-doctor why "docker ps" --project ~/shop
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/shop
 call      docker ps
 
@@ -430,7 +431,7 @@ A `cd` in the call keeps the whole call inside, even where the other part has an
 
 ```text
 $ claude-sandbox-doctor why "cd infra && terraform plan" --project ~/shop
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/shop
 call      cd infra && terraform plan
 
@@ -460,7 +461,7 @@ So does a redirection to a file (the entry `npm run build > build.log` can never
 
 ```text
 $ claude-sandbox-doctor why "npm run build > build.log" --project ~/shop
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/shop
 call      npm run build > build.log
 
@@ -491,7 +492,7 @@ Note: A PreToolUse hook, or a mod, can decide a call before any of this; hooks a
 
 ```text
 $ claude-sandbox-doctor why "npm test" --project ~/shop --retry
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/shop
 call      npm test   (as a retry with dangerouslyDisableSandbox: true)
 
@@ -517,7 +518,7 @@ In `~/locked`, which has `allowUnsandboxedCommands: false`, the retry is refused
 
 ```text
 $ claude-sandbox-doctor why "npm test" --project ~/locked --retry
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/locked
 call      npm test   (as a retry with dangerouslyDisableSandbox: true)
 
@@ -539,7 +540,7 @@ An excluded command in `~/locked` still leaves the sandbox, because `excludedCom
 
 ```text
 $ claude-sandbox-doctor why "gh pr list" --project ~/locked
-claude-sandbox-doctor 1.3.0  where a Bash call runs
+claude-sandbox-doctor 1.4.0  where a Bash call runs
 project   /home/runner/locked
 call      gh pr list
 
@@ -564,7 +565,7 @@ Sandbox settings that can never take effect, each with the file and line, what C
 
 ```text
 $ claude-sandbox-doctor lint --project ~/shop
-claude-sandbox-doctor 1.3.0  lint
+claude-sandbox-doctor 1.4.0  lint
 project   /home/runner/shop
 system    Linux, Ubuntu 24.04.5 LTS
 
@@ -653,6 +654,7 @@ show    { ok, project, configDir, configSource,
           lists: { <key>: [ { value, sources: [ { scope, label, display, path, rank, line } ], ignored: [ ] } ] },
           effective: { platform, claudePlatform, enabledInSettings, platformListed, enabled, failIfUnavailable,
                        autoAllowBashIfSandboxed, autoAllowSet, allowUnsandboxedCommands, strictBy: [ ], adminRequired, adminReasons: [ ],
+                       managedExcludedOnly, credentialsPreset, autoMode,
                        excludedCommands: [ { value, sources: [ ] } ], ignoredExcluded: [ ], blockReads: { on, sources: [ ] } },
           notes: [ ], derived: { allowWrite: [ ], denyWrite: [ ], denyRead: [ ], allowedDomains: [ ], deniedDomains: [ ], additionalDirectories: [ ] },
           notRead: [ ] }
@@ -672,15 +674,15 @@ lint    { ok, project, configDir, platform: { id, label, claude, hasSandbox, det
 ```
 
 - `status` of a `check` item is `ok`, `fail`, `warn`, `info` or `skip`. `outcome` of a probe is `inside`, `outside`, `blocked`, `refused`, `error` or `unknown`.
-- `verdict` of `why` is `sandboxed`, `unsandboxed` or `refused`, and `runs` says where the call runs: `sandboxed` or `unsandboxed`. `basis` is `sandbox-off`, `excluded`, `retry-allowed`, `retry-refused`, `shape`, `no-match` or `no-entries`. `approval.how` is `denied`, `ask`, `auto-allow`, `allow-rule` or `regular`, and `approval.outcome` is `approved`, `asked` or `denied`.
+- `verdict` of `why` is `sandboxed`, `unsandboxed` or `refused`, and `runs` says where the call runs: `sandboxed` or `unsandboxed`. `basis` is `sandbox-off`, `excluded`, `retry-allowed`, `retry-refused`, `shape`, `no-match` or `no-entries`. `approval.how` is `denied`, `ask`, `auto-allow`, `auto-mode`, `allow-rule` or `regular`, and `approval.outcome` is `approved`, `asked`, `denied` or `classifier` (auto mode's safety check decides).
 - `severity` of a lint finding is `error`, `warning` or `note`; `effect` says what the finding changes (`file`, `key`, `entry`, `start` or `none`); `basis` is `binary` or `docs`.
 
 ## How it works
 
 It reads, on your machine only, the places below. Where a statement is about what Claude Code does, "What was verified, and how" says whether the real binary was asked.
 
-- **Settings files**, highest precedence first: `managed-settings.json` and the files in `managed-settings.d/` in the system folder (`/etc/claude-code` on Linux and WSL2, `/Library/Application Support/ClaudeCode` on macOS, `C:\Program Files\ClaudeCode` on Windows; the documentation applies the drop-in files on top of the base file, and so does the tool), then `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and the user file in `$CLAUDE_CONFIG_DIR` (else `~/.claude`). `--project` names the folder Claude Code starts in; without it, the current folder. A scalar key (`enabled`, `failIfUnavailable`, `allowUnsandboxedCommands`, ...) takes the value of the highest file that sets it. The list keys (`excludedCommands`, `filesystem.allowWrite`, `network.allowedDomains`, ...) are joined across the files. A file that is not strict JSON (a comment or a trailing comma is enough) or that has a value of the wrong type in its `sandbox` block is ignored whole by Claude Code, and so by this tool, which says so. Not read: server-managed settings, macOS profiles, the Windows registry, and the `--settings` and `--setting-sources` flags that a launcher can add.
-- **The machine**, for `check`: `bwrap` and `socat` on the PATH (or at `sandbox.bwrapPath` and `socatPath` from managed settings), the sysctls `kernel.unprivileged_userns_clone`, `user.max_user_namespaces` and `kernel.apparmor_restrict_unprivileged_userns`, whether `/bin` is a link into `/usr`, the files a container leaves, `unshare`, and `/usr/bin/sandbox-exec` on macOS. It starts only `bwrap`, `socat -V`, `unshare` and `sandbox-exec`, each with a few harmless arguments, and changes nothing.
+- **Settings files**, highest precedence first: `managed-settings.json` and the files in `managed-settings.d/` in the system folder (`/etc/claude-code` on Linux and WSL2, `/Library/Application Support/ClaudeCode` on macOS, `C:\Program Files\ClaudeCode` on Windows; the documentation applies the drop-in files on top of the base file, and so does the tool), then `<project>/.claude/settings.local.json`, `<project>/.claude/settings.json`, and the user file in `$CLAUDE_CONFIG_DIR` (else `~/.claude`). `--project` names the folder Claude Code starts in; without it, the current folder. A scalar key (`enabled`, `failIfUnavailable`, `allowUnsandboxedCommands`, ...) takes the value of the highest file that sets it. The list keys (`excludedCommands`, `filesystem.allowWrite`, `network.allowedDomains`, ...) are joined across the files. A file that is not strict JSON (a comment or a trailing comma is enough), or a user, project or local file that has a value of the wrong type in its `sandbox` block, is ignored whole by Claude Code, and so by this tool, which says so. Managed settings are different: Claude Code keeps the rest of the file, takes `enabled` as `true` and `allowUnsandboxedCommands` and `autoAllowBashIfSandboxed` as `false` when their value is wrong, leaves any other wrong key out, and says so at startup. Not read: server-managed settings, macOS profiles, the Windows registry, and the `--settings` and `--setting-sources` flags that a launcher can add.
+- **The machine**, for `check`: `bwrap` and `socat` (at `sandbox.bwrapPath` and `socatPath` from managed settings, else as Claude Code picks them on Linux: from 2.1.346 the first copy on the PATH that only root can change, meaning the file and every folder above it are root's and not writable by group or others, and the first on the PATH when there is no such copy; 2.1.345 and earlier always the first on the PATH; when the two differ, `check` says which each version starts), the sysctls `kernel.unprivileged_userns_clone`, `user.max_user_namespaces` and `kernel.apparmor_restrict_unprivileged_userns`, whether `/bin` is a link into `/usr`, the files a container leaves, `unshare`, and `/usr/bin/sandbox-exec` on macOS. It starts only `bwrap`, `socat -V`, `unshare` and `sandbox-exec`, each with a few harmless arguments, and changes nothing.
 - **Claude Code itself**, only for `check --live`: the `claude` on the PATH, or the one named by `--claude`, in a throwaway folder (see below).
 
 ### How `why` decides
@@ -688,12 +690,12 @@ It reads, on your machine only, the places below. Where a statement is about wha
 Claude Code runs a Bash call outside the sandbox in three cases, and `why` checks them in this order. Everything else runs inside.
 
 1. **The sandbox is off.** `sandbox.enabled` is not true in any file that applies, or managed `enabledPlatforms` leaves this system out. Then nothing is sandboxed, and `autoAllowBashIfSandboxed` approves nothing.
-2. **Every part of the call is excluded.** `excludedCommands` entries are written like Bash permission rules: an exact command (`git status`), a prefix (`npm run:*`) or a wildcard (`docker *`). A compound call is split into its parts (`&&`, `||`, `;`, `|`) and every part must be covered by an entry. Many shapes keep the whole call inside the sandbox whatever the entries say, and many keep a single part from matching. The table below lists the reasons `why` gives for them.
+2. **Every part of the call is excluded.** With managed `allowManagedExcludedCommandsOnly: true` (from 2.1.345) only the entries of managed settings count. `excludedCommands` entries are written like Bash permission rules: an exact command (`git status`), a prefix (`npm run:*`) or a wildcard (`docker *`). A compound call is split into its parts (`&&`, `||`, `;`, `|`) and every part must be covered by an entry. Many shapes keep the whole call inside the sandbox whatever the entries say, and many keep a single part from matching. The table below lists the reasons `why` gives for them.
 3. **The model retried.** After a failure the model may repeat the call with `dangerouslyDisableSandbox: true`. Claude Code honors it unless `allowUnsandboxedCommands` is false. A `false` in user or managed settings holds against a project's `true`, and managed `allowUnsandboxedCommands: false` also makes the sandbox admin-required (below). `why --retry` asks about this case; without it `why` says what a retry would do. A call that is excluded needs no retry.
 
 An **admin-required** sandbox ignores the repository's entries. It is one where managed settings set `allowUnsandboxedCommands: false` or `network.allowManagedDomainsOnly: true`: then `excludedCommands`, `network.allowedDomains` and the other keys that loosen the sandbox in project and local files do not count, and `show` and `lint` say which entries were left out.
 
-Whether the call needs a prompt is a separate question, and `why` answers it too. A sandboxed call is approved without one when `autoAllowBashIfSandboxed` is on (the default), unless a deny or ask rule names it, it has a variable assigned in front or an argument of the form `NAME=value` (`make CC=clang`), it uses `eval` or a redirection from or to `/dev/tcp`; a read-only command such as `docker ps` passes either way. A call that runs outside the sandbox goes through the regular flow: your allow rules and the permission mode decide.
+Whether the call needs a prompt is a separate question, and `why` answers it too. A sandboxed call is approved without one when `autoAllowBashIfSandboxed` is on (off when unset from 2.1.324) and the permission mode is not auto (from 2.1.345 auto mode checks a sandboxed command like any other; `why` says so when the user's or managed settings make auto the default mode), unless a deny or ask rule names it (the ask rule `Bash` alone does not), it has a variable assigned in front or an argument of the form `NAME=value` (`make CC=clang`), it uses `eval` or a redirection from or to `/dev/tcp`; a read-only command such as `docker ps` passes either way. A call that runs outside the sandbox goes through the regular flow: your allow rules and the permission mode decide.
 
 #### Why a call stays inside the sandbox in spite of an entry
 
@@ -759,6 +761,8 @@ Each finding names the file and the line, says what Claude Code does about it, a
 | Finding | Severity | Basis | What it finds |
 | --- | --- | --- | --- |
 | `file-ignored` | error | binary | a settings file that Claude Code drops whole: a comment, a trailing comma, or a value of the wrong type in its sandbox block |
+| `managed-value` | warning | binary | a value of the wrong type in the sandbox block of managed settings, which Claude Code leaves out or takes at its most restrictive, keeping the rest of the file |
+| `managed-excluded-only` | warning | binary | excludedCommands outside managed settings while managed settings set allowManagedExcludedCommandsOnly |
 | `unknown-key` | warning | binary | a key the sandbox block does not have (a typo), which Claude Code ignores without a word |
 | `key-scope` | warning | mixed | a key that only managed settings (or only user and managed settings) may set, in a file that may not (binary for bwrapPath, socatPath, enabledPlatforms, allowManagedDomainsOnly and strictAllowlist, docs for the other keys) |
 | `relative-path` | warning | binary | a relative bwrapPath or socatPath in managed settings, which Claude Code drops |
@@ -801,14 +805,14 @@ It reads the settings files listed above and, for `check`, the system facts list
 
 Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0 and Claude Code 2.1.295 and 2.1.299 (every real-binary check that can run on Windows passed on both; the others need the sandbox, which Windows does not have). CI runs the unit tests on Linux, macOS and Windows with Node 20, 22 and 24 and on Linux with Node 18. It runs the real-binary checks on Linux (with bubblewrap and socat, and in a job that removes them) and on macOS, with Node 22, against the npm release of Claude Code (2.1.301 on 16 October 2026) and, started by hand with the workflow's version input, against 2.1.289, 2.1.292, 2.1.295, 2.1.299 and 2.1.302. On commit 9a5b80f all 10 jobs of the unit tests (run 38958398995) and all 3 jobs of the real-binary checks (run 38958399160) were green, and so were the 5 hand-started runs (38958408773, 38958416192, 38958423933, 38958432420 and 38958440346). The badges at the top show the latest runs. The CI image was ubuntu-latest (Ubuntu 24.04.5 LTS, kernel 6.17.0-1022-azure, bubblewrap 0.9.0, socat 1.8.0.0) and macos-latest (macOS 26.6.2, arm64).
 
-- **231 automated tests** (`npm test`, Node's own runner, no dependencies, about 4 seconds on the machine it was written on and 5 to 12 in CI). `node --test` also reports each of the 8 helper files under `test/` as a passing test, on every Node version CI runs (18 to 24); those are not counted here. Without a Claude Code binary 193 pass and 38 are skipped, on Windows, macOS and Linux alike: the skipped ones are the real-binary checks below, which run only when `E2E_CLAUDE` names a binary. The tests cover:
+- **248 automated tests** (`npm test`, Node's own runner, no dependencies, about 4 seconds on the machine it was written on and 5 to 12 in CI). `node --test` also reports each of the 8 helper files under `test/` as a passing test, on every Node version CI runs (18 to 24); those are not counted here. Without a Claude Code binary 203 pass and 45 are skipped, on Windows, macOS and Linux alike: the skipped ones are the real-binary checks below, which run only when `E2E_CLAUDE` names a binary. The tests cover:
   - the settings reader (strict JSON, a comment, a trailing comma, a value of the wrong type, the line of each key, the unknown keys), the merge (the four files, the list keys, a key a file may not set, the admin-required rule, managed drop-ins) and the permission settings that reach the sandbox;
   - the matcher: `excludedCommands` against 221 calls, and a reason for each of the shapes in the table under How it works; the approval, with deny, ask and allow rules; the retry, with the three places `allowUnsandboxedCommands` can be false;
   - `check` on five machines that are not the one running the test (a healthy Ubuntu, an Ubuntu where AppArmor stops bubblewrap, an Ubuntu without `bwrap` and `socat`, a Mac, Windows), the explanation of each bubblewrap error, and `--live` against a stand-in for `claude` in six situations (healthy, outside, unavailable, broken, refuses to start, silent);
   - `lint`: a table of settings, each with the findings it must give and none other, the domain spellings (a table of 21 entries or sets of entries), that every rule is in `RULES` and every rule in `RULES` was given by some row;
   - the command line (every usage error, every exit code, the text, markdown and JSON reports, the hiding of credentials);
   - the package files, the skill, the workflows, the sources (which may start a program, open a connection or write), the engine files' provenance, the README: its sections, commands and flags, usage block, numbers, tables of rules and reasons, JSON shapes, examples and toolkit list; no carriage return in a tracked file.
-- **38 checks against the real binary** (`test/e2e-*.test.mjs`, run when `E2E_CLAUDE` names a Claude Code binary). Each starts a fake Messages API on 127.0.0.1, so no model is reached and no token is spent. Each has its own throwaway `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` and a project folder that Claude Code already trusts. The stand-in programs of a call (`docker`, `git`, `mytool`, ...) record whether `SANDBOX_RUNTIME` was set when they ran, which Claude Code sets for a command it runs in the sandbox, and so tell inside from outside whatever the call looks like. On Windows 11 the 13 checks that do not need the sandbox (the plugin and the skill, `claude doctor`, and the paths without a sandbox) passed against 2.1.295 and against 2.1.299; the other 21 skip there. In CI they ran on six versions of Claude Code.
+- **45 checks against the real binary** (`test/e2e-*.test.mjs`, run when `E2E_CLAUDE` names a Claude Code binary). Each starts a fake Messages API on 127.0.0.1, so no model is reached and no token is spent. Each has its own throwaway `HOME`, `USERPROFILE` and `CLAUDE_CONFIG_DIR` and a project folder that Claude Code already trusts. The stand-in programs of a call (`docker`, `git`, `mytool`, ...) record whether `SANDBOX_RUNTIME` was set when they ran, which Claude Code sets for a command it runs in the sandbox, and so tell inside from outside whatever the call looks like. On Windows 11 in October 2026 the 13 checks that did not need the sandbox (the plugin and the skill, `claude doctor`, and the paths without a sandbox) passed against 2.1.295 and against 2.1.299; the other 21 skipped there. In CI, as they were in October 2026 (38 of them then), they ran on six versions of Claude Code.
 
   On every one of these versions, on Linux and on macOS, the four tables below agreed with the binary: 221 of 221 calls, 27 of 27 approval rows, 42 of 42 domain requests and 16 of 16 rows with managed settings. The other checks, run for each version (the 5 that macOS skips need bubblewrap):
 
@@ -832,7 +836,7 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
   - **The merged-usr layout (#99680).** On ubuntu-latest `/bin` is a link to `usr/bin`; a mount of `/usr` alone failed with `bwrap: execvp /bin/bash: No such file or directory`, the mount with the links and the mount of `/` ran `/bin/bash`, and Claude Code (every version tried) ran its commands inside the sandbox there. `check` printed the `merged-usr` line as ok.
   - **Without bubblewrap and socat.** On Linux, with `sandbox.enabled` and `failIfUnavailable` unset, Claude Code printed `Sandbox disabled: sandbox is enabled but dependencies are missing: bubblewrap (bwrap) not installed, socat not installed` and "Commands will run WITHOUT sandboxing", and a call that an allow rule covers ran outside the sandbox (a call nothing covered was refused in `-p`, because nothing sandboxed it and the auto-allow did not apply). With `failIfUnavailable: true` it printed `Error: sandbox required but unavailable`, sent no request and exited 1. `check` listed the missing programs and exited 1, and `lint` called `failIfUnavailable` an error. On Windows (2.1.295 and 2.1.299) the same two texts named the feature gate (`the Windows sandbox is not active on this session (feature gate off)`), and `check` exits 0 there because there is no sandbox to check.
   - **`check --live`.** On Linux and macOS it found the command inside the sandbox, the write outside the project blocked (`Read-only file system` on Linux, `Operation not permitted` on macOS) and the connection refused with the host named, in the job that has the dependencies.
-  - **The skill.** `claude plugin validate` passes, and so does `--strict` up to 2.1.335. From 2.1.336 `validate` warns that claude.ai refuses a plugin with files in its `bin/` folder, where this plugin's command is (Claude Code itself loads it): it passes with that warning, and `--strict`, which treats a warning as an error, fails on it alone. With the plugin loaded, a plain prompt's request was the same size as without it (69,652 characters on 2.1.299 and 69,122 on 2.1.295 on Windows, 64,688 on Linux and 65,667 on macOS against 2.1.301 in CI) and had the same tool list. `/sandbox-doctor:check` reached the model with the lint report for the project, the check of the machine and the instruction after them; a skill whose command line exits 1 never reached the model, which is why the markdown reports exit 0. The figures in "What it costs in tokens" are from that capture. The model could run the commands from the skill's `allowed-tools` with no prompt in the default permission mode, with the Bash tool and, on Windows, the PowerShell tool. `claude plugin details`: `Always-on: ~10 tok`, `check < 20` always-on and about 100 when used.
+  - **The skill.** `claude plugin validate` passes on every version tried. From 2.1.336 to 2.1.345 it warns that claude.ai refuses a plugin with files in its `bin/` folder, where this plugin's command is (Claude Code itself loads it), so `--strict`, which treats a warning as an error, fails on it alone; from 2.1.346 the same words are a note and `--strict` passes. With the plugin loaded, a plain prompt's request was the same size as without it (69,652 characters on 2.1.299 and 69,122 on 2.1.295 on Windows, 64,688 on Linux and 65,667 on macOS against 2.1.301 in CI) and had the same tool list. `/sandbox-doctor:check` reached the model with the lint report for the project, the check of the machine and the instruction after them; a skill whose command line exits 1 never reached the model, which is why the markdown reports exit 0 (`claude -p` itself then exits 0 up to 2.1.345 and 1 from 2.1.346, with no request sent). The figures in "What it costs in tokens" are from that capture. The model could run the commands from the skill's `allowed-tools` with no prompt in the default permission mode, with the Bash tool and, on Windows, the PowerShell tool. `claude plugin details`: `Always-on: ~10 tok`, `check < 20` always-on and about 100 when used.
   - **The install line.** `npx -y github:nrzz/claude-sandbox-doctor#<commit> check --markdown`, with a throwaway home and npm cache, was run by the e2e job on Linux and on macOS (Node 22) against the commit it was testing. It printed the report on the third attempt in both jobs. The first two, made within a minute of the push, stopped with npm's `GitFetcher requires an Arborist constructor to pack a tarball`; I take that to mean that GitHub was not yet serving the tarball of the new commit, which was not checked. The step tries four times, 30 seconds apart. In a one-off experiment on a branch that was deleted afterwards, the same line, the line without a commit, and `npm exec` worked at once on Node 18, 20, 22 and 24, inside and outside a checkout of the repository, for commits that were a few minutes old.
 - **The rules.** The table under How it works says, for each finding, whether the binary was asked (`binary`) or the documentation is the only source (`docs`). The `docs` rules are `inert-here`, `mask-in-repository` and `broad-entry`, and `key-scope` for the keys not named above.
 
@@ -841,6 +845,13 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
   - **2.1.323 reworded the second line of the refusal to start** with `failIfUnavailable`: "Refusing to start without a working sandbox (see sandbox.failIfUnavailable)." in place of a line that said "sandbox.failIfUnavailable is set". The first line, the one `lint` quotes, did not change.
   - **2.1.317 stopped running a command with backticks under a bash older than 4.** On macOS, whose `/bin/bash` is 3.2.57, the table's row ``docker run `echo x` `` ended with exit code 126 and "Claude Code did not run this command: this shell (bash 3.2.57) is too old to run it reliably" before the sandbox decided anything; the message names `CLAUDE_CODE_SHELL` (zsh or a newer bash) as the way round. The table check tells that row apart from a call that left no mark; `why` does not predict it.
   - **After 1.2.0, on 2.1.328** (run 44498687553 of 19 November, Linux on `ubuntu-24.04`): on Linux with bubblewrap and socat every check passed, with 221 of 221 calls, 29 of 29 approval rows, 42 of 42 domain requests and 16 of 16 rows with managed settings; without them, 3 of 3; on macOS every check that runs there passed, with 220 of 221 calls (the backtick row above) and the same approval, domain and managed figures.
+- **Claude Code 2.1.338 to 2.1.358.** The weekly run turned red on 15 December 2026 (2.1.347). On 25 December the questions were put to the binaries on `ubuntu-24.04` runners (bubblewrap 0.9.0), and the checks were changed to match:
+  - **Which bwrap and socat run (from 2.1.346).** With a stand-in that records that it ran: 2.1.341 and 2.1.345 started the first copy on the PATH. 2.1.346 and 2.1.358 started `/usr/bin`'s with a stand-in in a user's folder, in `/opt` (writable by anybody on these runners) or in `/usr/local/bin` (the same) earlier on the PATH. On 2.1.358, with no copy in `/usr/bin`, a copy in a folder of root's with mode 755 was started although a user's folder stood before it; one in a folder that group or others can write, that a user owns or that lies inside a user's home, a file a user owns or anybody can write, and a link to a user's file were not preferred, and the first on the PATH ran. A copy in `/usr/local/bin` on no PATH entry was not found. `/usr/local/bin` made root's alone was preferred over `/usr/bin` when it came first. One case did not fit: with `/usr/bin/bwrap` itself a link into a user's folder, 2.1.358 still started it. On NixOS, Homebrew on Linux and WSL2 none of this was tried.
+  - **The bubblewrap command line.** From 2.1.346 the check records it through managed `sandbox.bwrapPath`.
+  - **Managed settings.** `allowManagedExcludedCommandsOnly` (2.1.345) shut out a user's and a project's `excludedCommands` and did nothing in a user file. A wrong value kept the rest of the file (2.1.341, 2.1.345, 2.1.358), as "How it works" says.
+  - **Saved logins (2.1.341).** A sandboxed `cat ~/.ssh/id_rsa` found no file; with `credentials.preset: "none"` in the user file or `filesystem.allowRead: ["~/.ssh"]` it read it, and the same preset in a project file changed nothing.
+  - **Auto mode (2.1.345, 2.1.346, 2.1.358).** With `autoAllowBashIfSandboxed` on, a sandboxed command went to the safety check like any other (the fake API gives it no verdict, so nothing ran); with the ask rule `Bash` it asked. In the default, `acceptEdits` and `bypassPermissions` modes it ran, ask rule `Bash` or not.
+  - **The keys.** A test holds the tool's table to the `sandbox` keys of `claude --settings-schema` (48 lines on 2.1.358). A wrong value for `credentials.preset`, `filesystem.deny`, `allowNewRepositories`, `allowNestedUserNamespaces` or `network.allowLocalPorts` in a user file dropped the whole file on 2.1.358; for `filesystem.ask`, `network.allow`, `limits` and `network.covers` it did not.
 - **Ubuntu 26.04.** GitHub's `ubuntu-latest` became Ubuntu 26.04 in November 2026 (image 20261111; the `ubuntu-26.04` image is Ubuntu 26.04.1 LTS, kernel 7.0.0-1020-azure, bubblewrap 0.11.1, AppArmor 5.0.2). There every sandboxed command failed before it started, on every Claude Code version tried (2.1.317 to 2.1.333): `apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied`. That is not a change of Claude Code. Runs of 1 December 2026 found the cause:
   - **The cause.** Ubuntu 26.04 ships its own AppArmor profile for `/usr/bin/bwrap`, `/etc/apparmor.d/bwrap-userns-restrict` (a profile `bwrap` with a child `unpriv_bwrap` that has `audit deny capability`), so that `kernel.apparmor_restrict_unprivileged_userns=1` can stay on: bubblewrap may create its user namespace, and everything it starts runs without capabilities. Inside the sandbox `/proc/self/attr/current` reads `bwrap//&unpriv_bwrap (enforce)`, and the kernel log has `apparmor="DENIED" operation="capable" profile="unpriv_bwrap" capname="sys_admin"`. So bubblewrap starts (the old `check` said yes), but a program inside it cannot create a user namespace of its own, which is what Claude Code's seccomp helper does first: `unshare -Ur` in the bubblewrap command fails with `unshare: write failed /proc/self/uid_map: Operation not permitted`. The workflow's profile of the Claude Code docs, written to `/etc/apparmor.d/bwrap` as on 24.04, did nothing here: Ubuntu's profile of the same name stays loaded.
   - **The old trial said nothing.** `unshare -U sh -c 'echo deny > /proc/self/setgroups'` fails with "Permission denied" on every runner seen, `ubuntu-24.04` with Claude Code running every command included (the exec of the shell after `unshare -U` makes the process undumpable, so the shell cannot write the file of its own process). Since 1.3.0 it is still printed, as information, and the `nested-userns` item does the trial that tells: the same bubblewrap command with `unshare -Ur` inside.
@@ -874,7 +885,9 @@ Checked on 2026-10-16 and 2026-10-17 on Windows 11 with Node 24.19.0, git 2.55.0
 - **The desktop app's bundled Claude Code, and the IDE extensions.** Not driven. `check --live` runs the `claude` you give it (or the first on the PATH), which may not be the one your app uses.
 - **Server-managed settings, macOS profiles and the Windows registry.** Not read, and not tried. The managed checks wrote a `managed-settings.json` in the system folder of a CI runner and removed it; that is the one managed source the tool reads. `managed-settings.d` (drop-in files) was read as the documentation describes it and was not put to the binary. The `--settings` and `--setting-sources` flags, which a launcher can add, cannot be seen from outside.
 - **An interactive session.** Not driven: the `/sandbox` panel, the prompt that asks about a new domain (the documentation says it appears in the default and `acceptEdits` modes), and the prompt for an unsandboxed retry. Everything real-binary here uses `claude -p`. Whether a running session picks up a changed settings file without a restart was not checked.
-- **Other permission modes.** The table of calls ran in `bypassPermissions` mode (so that every call runs and the place can be read from the stand-in programs), the approval table in the default mode, and the network checks in the default, `acceptEdits`, `dontAsk` and `bypassPermissions` modes. Auto mode and plan mode were not tried (auto mode needs a classifier answer that the fake API does not give), and approval was not tried in any mode but the default.
+- **Other permission modes.** The table of calls ran in `bypassPermissions` mode (so that every call runs and the place can be read from the stand-in programs), the approval table in the default mode, and the network checks in the default, `acceptEdits`, `dontAsk` and `bypassPermissions` modes. Plan mode was not tried. Auto mode was tried only for whether a sandboxed command goes to the safety check: the fake API gives no verdict, so what the check then allows was not seen.
+- **The newer rules.** `network.allow`, `ask`, `deny` and `covers`, `filesystem.allow`, `deny` and `ask`, `limits` and `allowNewRepositories` are known keys, shown by `show`, and nothing more: `why`, `lint` and `check` do not apply them. What they do is Claude Code's settings schema's word.
+- **A variable in front of an excluded command (from 2.1.349).** Claude Code's changelog says a sandboxed session asks before such a command leaves the sandbox, or refuses it in `claude -p`, when the shell reads a startup file for every command (zsh's `.zshenv`). Not tried; `why` does not say it.
 - **The seccomp helper itself.** `check` does not run it: the helper is inside the Claude Code binary and no way to start it alone was found. What `check` tries is the step that fails on Ubuntu 26.04, a user namespace created by a program inside the sandbox, and that trial agreed with the real binary on every setup run (below). The #43454 of other reporters (what they ran, on which distribution) was not reproduced anywhere but on Ubuntu 26.04, so on another machine where it fails, the `nested-userns` line may fail for a cause that is not AppArmor, and then it says the plain cause (user namespaces refused inside another one) without a fix.
 - **Settings tried by neither the table nor the checks.** Their lint rules and the lines of `show` are from the documentation: `allowAppleEvents`, `enableWeakerNetworkIsolation`, `allowLocalBinding`, `allowUnixSockets`, `allowMachLookup`, `ignoreViolations`, `ripgrep`, `filesystem.denyRead`, `allowRead`, `allowManagedReadPathsOnly` and `disabled`, `network.tlsTerminate`, `credentials`, and the SOCKS proxy. The rules table marks each rule `docs` or `binary`.
 - **Containers.** `enableWeakerNestedSandbox` was run on a CI runner, which is not a container: only the change in bubblewrap's command line was recorded, not what the setting does inside Docker or Podman.

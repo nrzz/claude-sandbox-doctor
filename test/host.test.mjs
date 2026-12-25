@@ -2,7 +2,7 @@
 // bubblewrap, without bubblewrap, a container, a merged-usr failure, WSL1 and WSL2, macOS and Windows.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkHost, detectPlatform, explainBwrapError, explainNestedError } from "../src/host.mjs";
+import { checkHost, detectPlatform, explainBwrapError, explainNestedError, findProgram, rootOnly } from "../src/host.mjs";
 import { BWRAP_FAILS, MAC, NESTED_OK_OUT, WINDOWS, fakeSys, ubuntu } from "./fakesys.mjs";
 
 const byId = (r) => Object.fromEntries(r.items.map((i) => [i.id, i]));
@@ -31,6 +31,27 @@ test("Windows and WSL1: there is no Bash sandbox, and that is not a failure", ()
     assert.deepEqual(sys.calls, [], "nothing was started");
   }
   assert.match(byId(checkHost(WINDOWS()))["no-sandbox"].fix, /WSL2/);
+});
+
+test("the bwrap Claude Code starts: the first on PATH that only root can change, else the first; a folder or a parent others can write does not count", () => {
+  const user = { uid: 1000, mode: 0o40755 };
+  const open = { uid: 0, mode: 0o40777 };
+  const sys = fakeSys({ programs: { bwrap: ["/home/u/bin/bwrap", "/opt/open/bin/bwrap", "/usr/bin/bwrap"] }, stats: { "/home/u": user, "/home/u/bin": user, "/home/u/bin/bwrap": user, "/opt": open } });
+  assert.deepEqual(findProgram(sys, "bwrap"), { path: "/usr/bin/bwrap", first: "/home/u/bin/bwrap" });
+  assert.equal(rootOnly(sys, "/opt/open/bin/bwrap"), false);
+  const only = fakeSys({ programs: { bwrap: ["/home/u/bin/bwrap"] }, stats: { "/home/u": user } });
+  assert.deepEqual(findProgram(only, "bwrap"), { path: "/home/u/bin/bwrap", first: "/home/u/bin/bwrap" });
+  const linked = fakeSys({ programs: { bwrap: ["/srv/bin/bwrap"] }, links: { "/srv/bin/bwrap": "/home/u/bwrap" }, stats: { "/home/u/bwrap": user } });
+  assert.equal(rootOnly(linked, "/srv/bin/bwrap"), false);
+});
+
+test("check names the copy Claude Code starts, and says when an older version starts another", () => {
+  const sys = ubuntu({ profile: true });
+  sys.all = (name) => (name === "bwrap" ? ["/home/u/bin/bwrap", "/usr/bin/bwrap"] : [`/usr/bin/${name}`]);
+  sys.stat = (p) => (p.startsWith("/home/u") ? { uid: 1000, mode: 0o40755 } : { uid: 0, mode: 0o40755 });
+  const bwrap = byId(checkHost(sys)).bwrap;
+  assert.match(bwrap.title, / at \/usr\/bin\/bwrap$/);
+  assert.match(bwrap.detail, /2\.1\.346 and later.*\/home\/u\/bin\/bwrap stands before it/);
 });
 
 test("ubuntu-latest as it comes: bubblewrap and socat are not there, and the check says what to install", () => {

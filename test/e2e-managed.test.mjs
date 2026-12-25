@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { claudeInfo, put, skip, IS_WIN } from "./claude-sandbox.mjs";
+import { atLeast, claudeInfo, put, skip, IS_WIN } from "./claude-sandbox.mjs";
 import { runGroups, runSession } from "./oracle.mjs";
 import { managedGroups, managedRows } from "./why-table.mjs";
 import { MANAGED_DIR, clearManaged, setManaged, skipManaged } from "./managed.mjs";
@@ -63,7 +63,7 @@ test("permissions.defaultMode bypassPermissions in managed settings lets a host 
   } finally { clearManaged(); }
 });
 
-test("sandbox.bwrapPath in managed settings is used, and a relative one is dropped for the bwrap on the PATH", { skip: SKIP || (process.platform !== "linux" && "bubblewrap exists on Linux only"), timeout: 300000 }, async (t) => {
+test("sandbox.bwrapPath in managed settings is used, and a relative one is dropped for the bwrap Claude Code finds itself", { skip: SKIP || (process.platform !== "linux" && "bubblewrap exists on Linux only"), timeout: 300000 }, async (t) => {
   const real = realSys().which("bwrap");
   const stand = (dir, name, tag) => put(path.join(dir, name), ["#!/bin/sh", `if [ -n "$CSD_ARGV" ]; then printf '%s\\0' "$@" > "$CSD_ARGV/${tag}-$$.argv"; fi`, `exec "${real}" "$@"`, ""].join("\n"), 0o755);
   const seen = {};
@@ -92,8 +92,26 @@ test("sandbox.bwrapPath in managed settings is used, and a relative one is dropp
   assert.ok(seen.absolute.alt > 0, "the program at the managed bwrapPath ran");
   assert.equal(seen.absolute.path, 0, "and the one on the PATH did not");
   assert.equal(seen.relative.alt, 0, "a relative bwrapPath is not used");
-  assert.ok(seen.relative.path > 0, "the bwrap on the PATH ran instead");
+  // from 2.1.346 the bwrap it finds itself is the system's, not the stand-in in a user's folder first on the PATH
+  if (atLeast(2, 1, 346)) assert.equal(seen.relative.path, 0);
+  else assert.ok(seen.relative.path > 0, "the bwrap on the PATH ran instead");
   assert.match(seen.relative.text, /hi/);
+});
+
+test("allowManagedExcludedCommandsOnly (from 2.1.345): a user's excludedCommands entry no longer takes a call out", { skip: SKIP || (!atLeast(2, 1, 345) && "the key is new in 2.1.345"), timeout: 300000 }, async () => {
+  try {
+    const r = await runSession({ label: "managed-only-excluded", user: { sandbox: { excludedCommands: ["mytool *"] } }, commands: ["mytool run"], setup: () => setManaged({ sandbox: { enabled: true, allowManagedExcludedCommandsOnly: true } }) });
+    assert.deepEqual(r.places, ["sandboxed"]);
+  } finally { clearManaged(); }
+});
+
+test("a wrong value in managed settings: the rest of the file is kept, and enabled is taken as true", { skip: SKIP || (!atLeast(2, 1, 341) && "seen from 2.1.341"), timeout: 300000 }, async (t) => {
+  try {
+    const r = await runSession({ label: "managed-wrong", user: {}, commands: ["mytool run"], setup: () => setManaged({ sandbox: { enabled: "yes", excludedCommands: "mytool *" } }) });
+    assert.deepEqual(r.places, ["sandboxed"], "enabled counts as true, excludedCommands as not there");
+    assert.match(r.run.err, /was present but invalid/);
+    t.diagnostic(`Claude Code ${claudeInfo().version}: ${r.run.err.replace(/\s+/g, " ").slice(0, 300)}`);
+  } finally { clearManaged(); }
 });
 
 test("the tool reads the same system folder: show, lint and why see the managed file and the entries it makes ignored", { skip: SKIP, timeout: 300000 }, async () => {

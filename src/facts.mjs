@@ -4,6 +4,7 @@
 //   schema   SchemaStore's claude-code-settings.json (the 16 keys of the sandbox block)
 //   binary   the claim was put to Claude Code (test/e2e-*.test.mjs); the README says which versions
 //   claude doctor   what `claude doctor` printed for the setting (Claude Code 2.1.299, Windows)
+//   settings schema the keys `claude --settings-schema` of Claude Code 2.1.358 lists (test/e2e-schema.test.mjs holds this table to it)
 // A fact marked docs only is a statement of the documentation that the binary was not asked about.
 
 /**
@@ -27,6 +28,10 @@ export const SANDBOX_KEYS = {
   "autoAllowBashIfSandboxed": { type: "boolean", scope: "any" },
   "excludedCommands": { type: "strings", scope: "any", list: true },
   "allowUnsandboxedCommands": { type: "boolean", scope: "any" },
+  "allowManagedExcludedCommandsOnly": { type: "boolean", scope: "managed", verified: true },
+  "allowNestedUserNamespaces": { type: "boolean", scope: "any", platforms: ["linux", "wsl"] },
+  "allowNewRepositories": { type: "boolean", scope: "any", platforms: ["macos"] },
+  "limits": { type: "any", scope: "user" },
   "enableWeakerNestedSandbox": { type: "boolean", scope: "any", platforms: ["linux", "wsl"] },
   "enableWeakerNetworkIsolation": { type: "boolean", scope: "any", platforms: ["macos"] },
   "allowAppleEvents": { type: "boolean", scope: "user", platforms: ["macos"] },
@@ -40,6 +45,9 @@ export const SANDBOX_KEYS = {
   "filesystem.denyWrite": { type: "strings", scope: "any", list: true },
   "filesystem.denyRead": { type: "strings", scope: "any", list: true },
   "filesystem.allowRead": { type: "strings", scope: "any", list: true },
+  "filesystem.allow": { type: "any", scope: "any", list: true },
+  "filesystem.deny": { type: "array", scope: "any", list: true },
+  "filesystem.ask": { type: "any", scope: "any", list: true },
   "filesystem.allowManagedReadPathsOnly": { type: "boolean", scope: "managed" },
   "filesystem.disabled": { type: "boolean", scope: "user" },
   "network": { type: "object" },
@@ -54,7 +62,14 @@ export const SANDBOX_KEYS = {
   "network.httpProxyPort": { type: "port", scope: "any" },
   "network.socksProxyPort": { type: "port", scope: "any" },
   "network.tlsTerminate": { type: "object", scope: "user" },
+  "network.covers": { type: "any", scope: "any", platforms: ["macos"] },
+  "network.allow": { type: "any", scope: "any", list: true },
+  "network.ask": { type: "any", scope: "any", list: true },
+  "network.deny": { type: "any", scope: "any", list: true },
+  "network.trustGitOverSsh": { type: "any", scope: "any", list: true, platforms: ["macos"] },
+  "network.allowLocalPorts": { type: "array", scope: "any", list: true, platforms: ["macos"] },
   "credentials": { type: "object" },
+  "credentials.preset": { type: "preset", scope: "user", verified: true },
   "credentials.files": { type: "objects", scope: "any", list: true },
   "credentials.envVars": { type: "objects", scope: "any", list: true },
   "credentials.allowPlaintextInject": { type: "boolean", scope: "user" },
@@ -74,7 +89,7 @@ export const SCALAR_KEYS = Object.entries(SANDBOX_KEYS).filter(([k, v]) => !v.li
 /** The sandbox keys a repository (project and local settings) cannot use to loosen an admin-required sandbox (docs). */
 export const LOOSENING_LISTS = [
   "excludedCommands", "ignoreViolations", "network.allowedDomains", "network.allowUnixSockets", "network.allowMachLookup",
-  "network.httpProxyPort", "network.socksProxyPort", "filesystem.allowWrite",
+  "network.httpProxyPort", "network.socksProxyPort", "filesystem.allowWrite", "filesystem.allow",
 ];
 /** A `true` from a repository is ignored under an admin-required sandbox; a `false` still applies (docs). */
 export const LOOSENING_FLAGS = ["enableWeakerNestedSandbox", "enableWeakerNetworkIsolation", "network.allowAllUnixSockets", "network.allowLocalBinding"];

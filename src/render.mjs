@@ -103,8 +103,8 @@ export function markdownCheck(m) {
 // show
 // ------------------------------------------------------------------------------------------------------------
 
-const VALUE_KEYS = ["enabled", "failIfUnavailable", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "enableWeakerNestedSandbox", "enableWeakerNetworkIsolation", "allowAppleEvents", "bwrapPath", "socatPath", "enabledPlatforms", "filesystem.disabled", "filesystem.allowManagedReadPathsOnly", "network.allowManagedDomainsOnly", "network.strictAllowlist", "network.allowAllUnixSockets", "network.allowLocalBinding", "network.httpProxyPort", "network.socksProxyPort", "network.tlsTerminate", "ripgrep", "credentials.allowPlaintextInject", "credentials.sigv4", "ignoreViolations"];
-const LIST_ORDER = ["excludedCommands", "network.allowedDomains", "network.deniedDomains", "filesystem.allowWrite", "filesystem.denyWrite", "filesystem.denyRead", "filesystem.allowRead", "network.allowUnixSockets", "network.allowMachLookup", "credentials.files", "credentials.envVars", "credentials.awsPairs"];
+const VALUE_KEYS = ["enabled", "failIfUnavailable", "autoAllowBashIfSandboxed", "allowUnsandboxedCommands", "allowManagedExcludedCommandsOnly", "allowNestedUserNamespaces", "allowNewRepositories", "limits", "network.covers", "credentials.preset", "enableWeakerNestedSandbox", "enableWeakerNetworkIsolation", "allowAppleEvents", "bwrapPath", "socatPath", "enabledPlatforms", "filesystem.disabled", "filesystem.allowManagedReadPathsOnly", "network.allowManagedDomainsOnly", "network.strictAllowlist", "network.allowAllUnixSockets", "network.allowLocalBinding", "network.httpProxyPort", "network.socksProxyPort", "network.tlsTerminate", "ripgrep", "credentials.allowPlaintextInject", "credentials.sigv4", "ignoreViolations"];
+const LIST_ORDER = ["excludedCommands", "network.allowedDomains", "network.deniedDomains", "filesystem.allowWrite", "filesystem.denyWrite", "filesystem.denyRead", "filesystem.allowRead", "filesystem.allow", "filesystem.deny", "filesystem.ask", "network.allow", "network.ask", "network.deny", "network.trustGitOverSsh", "network.allowLocalPorts", "network.allowUnixSockets", "network.allowMachLookup", "credentials.files", "credentials.envVars", "credentials.awsPairs"];
 
 export function renderShow(m, { color = false } = {}) {
   const p = palette(color);
@@ -128,6 +128,7 @@ export function renderShow(m, { color = false } = {}) {
   out.push(`  auto-allow          ${e.autoAllowBashIfSandboxed ? "on: a sandboxed command runs without a prompt" : `off: a sandboxed command goes through the regular permission flow${e.autoAllowSet === false ? " (not set: off from Claude Code 2.1.324, on in 2.1.323 and earlier)" : ""}`}`);
   out.push(`  failIfUnavailable   ${e.failIfUnavailable ? "on: Claude Code refuses to start where the sandbox cannot" : "off: where the sandbox cannot start, commands run without it and a warning says so"}`);
   out.push(`  admin-required      ${e.adminRequired ? `yes (${e.adminReasons.join("; ")})` : "no"}`);
+  out.push(`  saved logins        ${e.credentialsPreset === "none" ? "readable by sandboxed commands (credentials.preset is none)" : "SSH, cloud and similar logins are hidden from sandboxed commands, from Claude Code 2.1.341"}`);
   out.push(`  read block          ${e.blockReads.on ? `on (permissions.blockReadsOutsideWorkingDirectories in ${e.blockReads.sources.map(where).join(", ")})` : "off"}`);
   out.push("");
   out.push(p.bold("Merged sandbox settings"));

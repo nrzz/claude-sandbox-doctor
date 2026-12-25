@@ -16,7 +16,7 @@ import { matches } from "./engine/pattern.mjs";
 import { SAFE_ENV } from "./facts.mjs";
 
 const APPROVAL = {
-  "auto-allow": "approved without a prompt: it runs inside the sandbox and autoAllowBashIfSandboxed is on",
+  "auto-allow": "approved without a prompt: it runs inside the sandbox and autoAllowBashIfSandboxed is on (not in auto mode: from Claude Code 2.1.345 auto mode checks it like any other call)",
   "regular": "goes through the regular permission flow: your allow rules and the permission mode decide whether you see a prompt (a read-only command such as ls passes)",
 };
 
@@ -68,8 +68,8 @@ const ruleSummary = (r, settings) => (r ? { rule: r.raw, scope: r.scope, label: 
 
 /**
  * The approval of a call: how it is decided and what that is in `claude -p`, which cannot ask.
- *   how       "denied" | "ask" | "auto-allow" | "allow-rule" | "regular"
- *   outcome   "approved" | "asked" | "denied": `regular` is "asked" because a command that is not read-only needs a prompt
+ *   how       "denied" | "ask" | "auto-allow" | "auto-mode" | "allow-rule" | "regular"
+ *   outcome   "approved" | "asked" | "denied" | "classifier" (auto mode decides): `regular` is "asked" because a command that is not read-only needs a prompt
  */
 function approvalOf({ command, settings, eff, runs }) {
   const rules = bashRules(command, settings);
@@ -82,6 +82,7 @@ function approvalOf({ command, settings, eff, runs }) {
     if (!eff.autoAllowBashIfSandboxed) return done("regular", "asked", `autoAllowBashIfSandboxed is ${eff.autoAllowSet === false ? "not set, which from Claude Code 2.1.324 means off (2.1.323 and earlier approved a sandboxed command without a prompt)" : "false"}, so it ${APPROVAL.regular}`);
     approval.shapes = regularFlowShapes(command);
     if (approval.shapes.length) return done("regular", "asked", `it runs inside the sandbox, but ${APPROVAL.regular} (${approval.shapes[0].text})`);
+    if (eff.autoMode) return done("auto-mode", "classifier", "it runs inside the sandbox, and auto mode is the default mode: from Claude Code 2.1.345 auto mode's safety check decides, as for any other call, and autoAllowBashIfSandboxed approves nothing (2.1.341 and earlier were not asked)");
     return done("auto-allow", "approved", APPROVAL["auto-allow"]);
   }
   if (rules.ask || rules.askBare) return done("ask", "asked", `the ask rule ${(rules.ask || rules.askBare).raw} asks`);

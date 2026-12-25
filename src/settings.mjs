@@ -70,10 +70,28 @@ function typeOk(type, v) {
     case "objects": return Array.isArray(v) && v.every(isObj);
     case "object": return isObj(v);
     case "port": return Number.isInteger(v);
+    case "array": return Array.isArray(v);
+    case "preset": return v === "standard" || v === "none";
     default: return true;
   }
 }
-const WANT = { boolean: "boolean", string: "string", strings: "array of strings", objects: "array of objects", object: "object", port: "integer" };
+const WANT = { boolean: "boolean", string: "string", strings: "array of strings", objects: "array of objects", object: "object", port: "integer", array: "array", preset: '"standard" or "none"' };
+
+/**
+ * Managed settings are not dropped for a wrong value: Claude Code says "was present but invalid" at startup, keeps the rest of the
+ * file, and for the keys below takes the value that restricts (seen on 2.1.341, 2.1.345 and 2.1.358). Any other key is left out.
+ */
+export const RESTRICTIVE = { enabled: true, allowUnsandboxedCommands: false, autoAllowBashIfSandboxed: false };
+
+function applyInvalidManaged(view) {
+  const put = (key, value) => { view.entries[key] = { path: key, line: view.line, value, items: [] }; };
+  for (const p of view.problems) {
+    const key = p.path.slice(1).join(".");
+    if (!key) { put("allowUnsandboxedCommands", false); put("autoAllowBashIfSandboxed", false); continue; }
+    if (key in RESTRICTIVE) view.entries[key].value = RESTRICTIVE[key];
+    else delete view.entries[key];
+  }
+}
 
 /** The sandbox block of one file: its keys with their lines, the keys Claude Code does not know, the values of the wrong type. */
 function sandboxView(root, text) {
@@ -170,7 +188,10 @@ export function loadSettings({ project, env = process.env, home = os.homedir(), 
     f.view = viewOf(f);
     f.ignored = null;
     if (f.analysis && f.analysis.ignored) f.ignored = { reason: "not-json", detail: f.analysis.problems[0].message, line: f.analysis.problems[0].line };
-    else if (f.view.problems.length) f.ignored = { reason: "wrong-type", detail: f.view.problems[0].message, line: f.view.problems[0].line };
+    else if (f.scope === "managed" && f.view.problems.length && f.view.problems.every((p) => p.path[0] === "sandbox")) {
+      f.invalid = f.view.problems;
+      applyInvalidManaged(f.view.sandbox);
+    } else if (f.view.problems.length) f.ignored = { reason: "wrong-type", detail: f.view.problems[0].message, line: f.view.problems[0].line };
     if (f.ignored) f.data = null; // the view keeps the lines, so a finding can say where the wrong value is
   }
   base.files.sort((a, b) => b.rank - a.rank);

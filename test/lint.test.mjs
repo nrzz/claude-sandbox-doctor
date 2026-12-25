@@ -55,6 +55,11 @@ const TABLE = [
   ["... in managed settings, which a higher file than the user's decides", { user: { permissions: { defaultMode: "default" }, sandbox: { enabled: true, network: { allowedDomains: ["github.com"] } } }, managed: { permissions: { defaultMode: "bypassPermissions" } } }, "linux", ["warning domains-bypass"]],
   ["a denied domain with a scheme", S({ network: { deniedDomains: ["http://evil.test"] } }), "linux", ["warning domain-scheme"]],
   ["an empty domain, a domain with a space and one with characters a host name does not have", S({ network: { allowedDomains: ["", " github.com", "a_b!.com"] } }), "linux", ["warning domain-empty", "warning domain-space", "warning domain-chars"]],
+  ["a wrong value in managed settings", { managed: { sandbox: { enabled: true, excludedCommands: "docker *" } } }, "linux", ["warning managed-value"]],
+  ["an entry that managed settings shut out", { user: { sandbox: { excludedCommands: ["docker *"] } }, managed: { sandbox: { enabled: true, allowManagedExcludedCommandsOnly: true } } }, "linux", ["warning managed-excluded-only"]],
+  ["the newer keys are keys", S({ credentials: { preset: "none" }, limits: "all", allowNestedUserNamespaces: false, filesystem: { allow: ["~/a"], deny: ["~/b"], ask: ["~/c"] }, network: { allow: ["github.com"], ask: ["npmjs.org"], deny: ["evil.test"] } }), "linux", []],
+  ["a preset that is none of the two", S({ credentials: { preset: "off" } }), "linux", ["error file-ignored"]],
+  ["macOS keys on Linux", S({ allowNewRepositories: true, network: { allowLocalPorts: [3000] } }), "linux", ["warning inert-here", "warning inert-here"]],
   ["failIfUnavailable where bubblewrap is missing", S({ failIfUnavailable: true }), "linuxNoBwrap", ["error fail-if-unavailable"]],
   ["failIfUnavailable on Windows", S({ failIfUnavailable: true }), "windows", ["error fail-if-unavailable"]],
   ["failIfUnavailable where the sandbox starts", S({ failIfUnavailable: true }), "linux", []],
@@ -158,6 +163,24 @@ test("RULES: every finding the table produced is a rule with the severity and th
   }
   assert.deepEqual(Object.keys(RULES).filter((id) => !ids.has(id)), [], "a rule that no row of the table triggers");
   for (const [id, rule] of Object.entries(RULES)) assert.ok(rule.what && rule.what.length > 20, `${id} says what it finds`);
+});
+
+test("managed settings keep the rest of a file with a wrong value, and take some keys at the value that restricts", async () => {
+  const w = world("managed-value");
+  w.user({ sandbox: { excludedCommands: ["docker *"] } });
+  w.managed({ sandbox: { enabled: "yes", autoAllowBashIfSandboxed: "x", allowUnsandboxedCommands: 1, failIfUnavailable: "no" } });
+  const e = (await run(["show", "--json"], w, { sys: HOSTS.linux() })).json().effective;
+  assert.deepEqual([e.enabled, e.autoAllowBashIfSandboxed, e.allowUnsandboxedCommands, e.failIfUnavailable], [true, false, false, false]);
+  assert.deepEqual(e.excludedCommands.map((x) => x.value), ["docker *"]);
+});
+
+test("allowManagedExcludedCommandsOnly: a user's entry no longer takes a call out, and why says so", async () => {
+  const w = world("managed-excluded");
+  w.user({ sandbox: { excludedCommands: ["mytool *"] } });
+  w.managed({ sandbox: { enabled: true, allowManagedExcludedCommandsOnly: true, excludedCommands: ["other *"] } });
+  const why = async (c) => (await run(["why", c, "--json"], w, { sys: HOSTS.linux() })).json();
+  assert.equal((await why("mytool run")).runs, "sandboxed");
+  assert.equal((await why("other run")).runs, "unsandboxed");
 });
 
 test("key-scope: the basis is binary for a key whose scope was put to the binary, and docs for the rest", async () => {

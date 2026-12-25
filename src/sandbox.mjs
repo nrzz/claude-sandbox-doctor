@@ -58,11 +58,14 @@ export function mergeSandbox(settings, { platform = "linux" } = {}) {
   const mDomains = managedHas("network.allowManagedDomainsOnly").find((e) => e.value === true);
   if (mDomains) adminReasons.push("managed settings set network.allowManagedDomainsOnly to true");
   const adminRequired = adminReasons.length > 0;
+  // allowManagedExcludedCommandsOnly (from Claude Code 2.1.345): only managed settings exclude a command from the sandbox
+  const managedExcludedOnly = managedHas("allowManagedExcludedCommandsOnly").some((e) => e.value === true);
 
   // does a file contribute this key? returns null or the reason it does not
   const skipReason = (key, f, value) => {
     if (f.ignored) return `Claude Code ignores this file (${f.ignored.detail})`;
     if (!honoredFrom(key, f.scope)) return `only ${SANDBOX_KEYS[key].scope === "managed" ? "managed settings" : "user settings, managed settings and --settings"} set this key`;
+    if (key === "excludedCommands" && managedExcludedOnly && f.scope !== "managed") return "managed settings set allowManagedExcludedCommandsOnly, so only managed entries count";
     if (adminRequired && REPO.has(f.scope)) {
       if (LOOSENING_LISTS.includes(key)) return "the sandbox is admin-required, and a repository's file cannot add to this list";
       if (LOOSENING_FLAGS.includes(key) && value === true) return "the sandbox is admin-required, and a repository's file cannot turn this on";
@@ -151,6 +154,11 @@ export function mergeSandbox(settings, { platform = "linux" } = {}) {
     strictBy,
     adminRequired,
     adminReasons,
+    managedExcludedOnly,
+    // saved logins (SSH, cloud) are hidden from sandboxed commands by default from Claude Code 2.1.341
+    credentialsPreset: val("credentials.preset") || "standard",
+    // auto mode from the user's or managed settings (a repository's defaultMode "auto" is not counted)
+    autoMode: defaultModeOf(live) === "auto",
     excludedCommands: excluded.map((it) => ({ value: it.value, sources: it.sources })),
     ignoredExcluded: (lists.excludedCommands || []).filter((it) => it.sources.length === 0).map((it) => ({ value: it.value, ignored: it.ignored })),
     blockReads: blockReadsOf(settings),
@@ -159,9 +167,19 @@ export function mergeSandbox(settings, { platform = "linux" } = {}) {
   const notes = [];
   if (!platformListed) notes.push(`managed settings list enabledPlatforms ${JSON.stringify(enabledPlatforms)} without ${claude}: on this system the sandbox settings do nothing (no sandbox, no auto-allow, no warning, no failIfUnavailable exit)`);
   if (adminRequired) notes.push(`the sandbox is admin-required (${adminReasons.join("; ")}): the settings that loosen it are taken only from managed settings, --settings and the user's own file`);
+  if (managedExcludedOnly) notes.push("managed settings set allowManagedExcludedCommandsOnly: only the excludedCommands of managed settings count (Claude Code 2.1.345 and later)");
   if (winnerUnsandboxed === true && strictBy.length) notes.push("allowUnsandboxedCommands is true in a repository's file, and false in user or managed settings, which wins");
 
   return { present: files.some((f) => f.view && f.view.sandbox), files: settings.files.map((f) => ({ scope: f.scope, label: f.label, display: f.display, path: f.path, rank: f.rank, exists: f.exists, ignored: f.ignored, sandboxKeys: f.view && f.view.sandbox ? Object.keys(f.view.sandbox.entries).length : 0 })), values, lists, effective, notes, derived: derivedFromPermissions(settings) };
+}
+
+/** permissions.defaultMode of the managed or else the user's settings. */
+function defaultModeOf(live) {
+  for (const scope of ["managed", "user"]) for (const f of live) {
+    const dm = f.scope === scope && f.view && f.view.permissions && f.view.permissions.defaultMode;
+    if (dm) return dm.value;
+  }
+  return null;
 }
 
 /** permissions.blockReadsOutsideWorkingDirectories: true when any file that applies sets true (a false is the same as unset). */
