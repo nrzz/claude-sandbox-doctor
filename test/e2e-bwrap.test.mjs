@@ -135,10 +135,11 @@ test("which bwrap Claude Code starts, as `check` says: from 2.1.346 the first on
         },
       });
       const ran = [...new Set(fs.readdirSync(argvDir(r.sb)).map((n) => n.replace(/-\d+\.argv$/, "")))];
-      const want = expected === `${ROOT_DIR}/bin/bwrap` ? "root-bwrap" : "mine-bwrap";
-      seen.push(`${label}: started ${ran.join(" ")}`);
+      // neither stand-in: the system's own /usr/bin/bwrap, which records nothing
+      const want = expected === `${ROOT_DIR}/bin/bwrap` ? ["root-bwrap"] : expected === path.join(r.sb.root, "mine", "bwrap") ? ["mine-bwrap"] : [];
+      seen.push(`${label}: check says ${expected}, started ${ran.join(" ") || "neither stand-in"}`);
       assert.match(r.calls[0].text, /1/, "the command ran inside the sandbox");
-      assert.deepEqual(ran, [want], `${label}: ${expected}`);
+      assert.deepEqual(ran, want, `${label}: ${expected}`);
     }
   } finally {
     sudo("rm", "-rf", ROOT_DIR);
